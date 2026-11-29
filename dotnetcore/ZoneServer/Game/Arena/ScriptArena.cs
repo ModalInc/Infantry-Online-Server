@@ -915,7 +915,7 @@ namespace InfServer.Game
                         }
                     }
 
-                    if (vehComp.MaxTypeByPlayerRegardlessOfTeam != -1 && playerTotal >= vehComp.MaxTypeByPlayerRegardlessOfTeam)
+                    if (ExceedsPerPlayerComputerLimit(vehComp, playerTotal))
                     {   //Exceeds the amount per player regardless of team.
                         from.sendMessage(-1, "Your team has the maximum allowed computer vehicles of this type.");
                         return;
@@ -1340,13 +1340,50 @@ namespace InfServer.Game
         readonly Dictionary<ushort, int> _transportOnlyMsgTick = new Dictionary<ushort, int>();
 
         /// <summary>True (and a short notice, at most every 3 s) when this player rides a transport-only vehicle.</summary>
+        /// <summary>(2026-11-29, owner: "the harrier is bugged now ... its not doing any damage to anyone") a vehicle's own
+        /// items AND everything they fire: a multi-use gun's child projectiles, and what a projectile explodes into, all the
+        /// way down. A player's explosion report carries the PROJECTILE's id (Harrier cannon 3070 -> shell 1195), not the
+        /// gun's, so checking only the vehicle's inventory threw away every Harrier hit since the seats became
+        /// transport-only (part 58).</summary>
+        static readonly Dictionary<int, HashSet<int>> _vehicleOwnItems = new Dictionary<int, HashSet<int>>();
+
+        HashSet<int> VehicleOwnItems(VehInfo type)
+        {
+            lock (_vehicleOwnItems)
+            {
+                HashSet<int> own;
+                if (_vehicleOwnItems.TryGetValue(type.Id, out own))
+                    return own;
+                own = new HashSet<int>();
+                Queue<int> todo = new Queue<int>();
+                foreach (int i in type.InventoryItems)
+                    if (i > 0) todo.Enqueue(i);
+                while (todo.Count > 0 && own.Count < 256)
+                {
+                    int id = todo.Dequeue();
+                    if (!own.Add(id))
+                        continue;
+                    ItemInfo info = _server._assets.getItemByID(id);
+                    ItemInfo.MultiUse mu = info as ItemInfo.MultiUse;
+                    if (mu != null && mu.childItems != null)
+                        foreach (ItemInfo.MultiUse.ChildItem c in mu.childItems)
+                            if (c.id > 0) todo.Enqueue(c.id);
+                    ItemInfo.Projectile pr = info as ItemInfo.Projectile;
+                    if (pr != null && pr.explodeItem > 0)
+                        todo.Enqueue(pr.explodeItem);
+                }
+                _vehicleOwnItems[type.Id] = own;
+                return own;
+            }
+        }
+
         bool TransportOnlyBlocks(Player p, int itemId = 0)
         {
             Vehicle v = p != null ? p.ActiveVehicle : null;
             if (v == null || v._type == null || TransportOnlyVehicles.Count == 0 || !TransportOnlyVehicles.Contains(v._type.Id))
                 return false;
-            if (itemId != 0 && v._type.InventoryItems.Any(i => i == itemId))
-                return false;   // the vehicle's own item
+            if (itemId != 0 && VehicleOwnItems(v._type).Contains(itemId))
+                return false;   // the vehicle's own item - or (2026-11-29) a projectile / explosion one of them makes
             int now = Environment.TickCount, last;
             if (!_transportOnlyMsgTick.TryGetValue(p._id, out last) || now - last > 3000)
             {
@@ -2356,13 +2393,29 @@ namespace InfServer.Game
         /// own per-player limit - another member of the group).</summary>
         public string OnePerPlayerGroupConflict(string alias, int vehicleId)
         {
-            if (alias == null || OnePerPlayerComputerGroup == null || !OnePerPlayerComputerGroup.Contains(vehicleId))
+            if (alias == null || ComputerLimitsTeamOnly || OnePerPlayerComputerGroup == null || !OnePerPlayerComputerGroup.Contains(vehicleId))
                 return null;
             foreach (Vehicle v in Vehicles)
                 if (v is Computer && !v.IsDead && v._type != null && v._creator != null && v._creator._alias == alias
                     && OnePerPlayerComputerGroup.Contains(v._type.Id))
                     return v._type.Name;
             return null;
+        }
+
+        /// <summary>(2026-11-29, owner: "it should be team limit, not person limit ... make sure its only team based")
+        /// true = computers are limited per TEAM only: the .veh per-player count ("max type by player regardless of team")
+        /// and OnePerPlayerComputerGroup no longer apply - a turret a player left on another team never blocks him. A
+        /// per-player value of 0 still means "can't be built".</summary>
+        public static bool ComputerLimitsTeamOnly = false;
+
+        /// <summary>The .veh per-player limit (any team) - skipped when <see cref="ComputerLimitsTeamOnly"/>, except 0.</summary>
+        public static bool ExceedsPerPlayerComputerLimit(VehInfo.Computer c, int playerTotal)
+        {
+            if (c == null || c.MaxTypeByPlayerRegardlessOfTeam == -1)
+                return false;
+            if (ComputerLimitsTeamOnly)
+                return c.MaxTypeByPlayerRegardlessOfTeam == 0;
+            return playerTotal >= c.MaxTypeByPlayerRegardlessOfTeam;
         }
 
         /// <summary>(2026-11-23, owner: when someone hits a turret limit, tell them what they can build) lines sent after
@@ -2493,7 +2546,7 @@ namespace InfServer.Game
                     }
                 }
 
-                if (playerTotal >= newComp.MaxTypeByPlayerRegardlessOfTeam && newComp.MaxTypeByPlayerRegardlessOfTeam != -1)
+                if (ExceedsPerPlayerComputerLimit(newComp, playerTotal))
                 {   //Exceeds the amount per player regardless of team.
                     player.sendMessage(-1, "You have the maximum allowed computer vehicles of this type");
                     SendComputerLimitHelp(player);
@@ -3006,7 +3059,7 @@ namespace InfServer.Game
                 }
             }
 
-            if (compCheck.MaxTypeByPlayerRegardlessOfTeam != -1 && playerTotal >= compCheck.MaxTypeByPlayerRegardlessOfTeam)
+            if (ExceedsPerPlayerComputerLimit(compCheck, playerTotal))
             {   //Exceeds the amount per player regardless of team.
                 player.sendMessage(-1, "You have the maximum allowed computer vehicles of this type.");
                 return;
