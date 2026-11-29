@@ -33,8 +33,15 @@ namespace InfServer.Script.GameType_Eol
         readonly Dictionary<Team, int> _squadChangeNext = new Dictionary<Team, int>();
         readonly Dictionary<Team, int> _squadSwapLeft = new Dictionary<Team, int>();
 
-        const string SquadClassList = "Combat Medic, Field Surgeon, Combat Engineer, Chief Engineer, Squad Leader, Sergeant, Lieutenant, Captain, "
-            + "Infantry, Heavy Weapons, Marine, Jump Trooper, Drop Trooper, Infiltrator, BioChem Trooper, MPAC, NeuroTAC, SciOps, BlackOps";
+        // (2026-11-29, owner: "when i typed change squad, it crashed the game" / "dont put that in just say Class name, you
+        // dont have to list all of it") the full class list in one chat line was ~340 characters and crashed the client
+        // (long texts crash it - keep every chat line well under 200). No list any more: one short line.
+
+        /// <summary>One short help line (never over 180 characters).</summary>
+        static void SendSquadClassHelp(InfServer.Game.Player player, int bong, string line)
+        {
+            player.sendMessage(bong, line.Length > 180 ? line.Substring(0, 180) : line);
+        }
 
         /// <summary>(owner: "make sure they type full name of class how it is in f11") the F11 names only - capitals and
         /// spaces don't matter ("Jump Trooper" = "jumptrooper"), no short forms.</summary>
@@ -203,8 +210,8 @@ namespace InfServer.Script.GameType_Eol
                     if (comingIn > 0)
                         Helpers.Player_RouteChatRaw(team, leaderName, "Coming to you in the dropship", 0, Helpers.Chat_Type.Team);
                 }
-                player.sendMessage(0, String.Format("&Squad: in the dropship say e.g. \"change squad Jump Trooper, SciOps\" - {0} free place{1}, no class twice. Classes: {2}",
-                    slots, slots == 1 ? "" : "s", SquadClassList));
+                SendSquadClassHelp(player, 0, String.Format("&Squad: in the dropship say \"change squad Class name, Class name\" (F11 names) - {0} place{1}, no class twice.",
+                    slots, slots == 1 ? "" : "s"));
                 return;
             }
             int next;
@@ -248,13 +255,15 @@ namespace InfServer.Script.GameType_Eol
             }
             if (picks.Count == 0)
             {
-                player.sendMessage(-1, (askedCore ? "Squad: use the full F11 name (e.g. Combat Medic, Chief Engineer, Squad Leader) - pick from: "
-                    : "Squad: type the class name as it is in F11 - pick from: ") + SquadClassList);
+                SendSquadClassHelp(player, -1, askedCore ? "Squad: use the full F11 name (e.g. Combat Medic, Chief Engineer, Squad Leader)."
+                    : "Squad: type the class name as it is in F11.");
                 return;
             }
             if (unknown.Count > 0)
             {
-                player.sendMessage(-1, "Squad: no class called " + string.Join(", ", unknown) + " - type the name as it is in F11: " + SquadClassList);
+                string bad = string.Join(", ", unknown);
+                if (bad.Length > 60) bad = bad.Substring(0, 60) + "...";
+                SendSquadClassHelp(player, -1, "Squad: no class called " + bad + " - type the name as it is in F11.");
                 return;
             }
             if (picks.Count > slots)

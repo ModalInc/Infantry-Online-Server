@@ -7246,9 +7246,9 @@ namespace InfServer.Script.GameType_Eol
 
             ClampBountyToZero(player);
 
-            player.sendMessage(4,
-                      "#This zone is currently in Beta testing. While it's under development, Please wipecharacter if you need starting cash and exp " +
-                      "please leave any bug finds or feedback on our discord, in the Eol Channel. Thanks!");
+            // (2026-11-29) two short lines - long chat text can crash the client
+            player.sendMessage(4, "#This zone is currently in Beta testing. While it's under development, Please wipecharacter if you need starting cash and exp.");
+            player.sendMessage(0, "#Please leave any bug finds or feedback on our discord, in the Eol Channel. Thanks!");
 
             /*if (_bRoam)
                 player.sendMessage(0, "&A Pirate Roam is currently roaming Eol, Enjoy!");

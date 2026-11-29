@@ -20,6 +20,17 @@ namespace InfServer.Protocol
         public string chat;
 
 		public const ushort TypeID = (ushort)Helpers.PacketIDs.S2C.Chat;
+
+		/// <summary>(2026-11-29) the longest chat line the server sends: the game client crashes on long text (a ~340 character
+		/// line did). Arena messages are split into lines this long (Helpers.ChatLines); anything else is cut here as a last
+		/// guard.</summary>
+		public const int SafeLineLength = 200;
+		public const int HardLineLength = 230;
+
+		static string Clip(string s, int max)
+		{
+			return s == null || s.Length <= max ? s : s.Substring(0, max - 3) + "...";
+		}
         static public event Action<SC_Chat, Client> Handlers;
 
 
@@ -56,6 +67,8 @@ namespace InfServer.Protocol
 			Write((byte)TypeID);
 			Write((byte)chatType);
             Write((byte)bong);
+			message = Clip(message, HardLineLength);   // (2026-11-29) never a line long enough to crash the client
+			from = Clip(from, 64);
 
 				//What sort of chat is this?
 			switch (chatType)
