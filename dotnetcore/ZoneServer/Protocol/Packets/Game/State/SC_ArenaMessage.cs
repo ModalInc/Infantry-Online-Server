@@ -39,6 +39,9 @@ namespace InfServer.Protocol
 			Write((byte)TypeID);
 			Write(colour);
 			Write(timer);
+			// (2026-11-29) long text crashes the client - a ticker line is cut to SC_Chat.HardLineLength
+			if (tickerMessage != null && tickerMessage.Length > SC_Chat.HardLineLength)
+				tickerMessage = tickerMessage.Substring(0, SC_Chat.HardLineLength - 3) + "...";
 			Write(tickerMessage, 0);
 		}
 

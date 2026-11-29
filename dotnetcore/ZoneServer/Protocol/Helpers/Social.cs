@@ -39,15 +39,52 @@ namespace InfServer.Protocol
 		/// </summary>
 		static public void Social_ArenaChat(Player target, string message, int bong)
 		{	//Prepare the chat packet
-			SC_Chat chat = new SC_Chat();
+			// (2026-11-29) long text crashes the client: split into short lines (ChatLines)
+			foreach (string line in ChatLines(message))
+			{
+				SC_Chat chat = new SC_Chat();
 
-			chat.bong = (byte)bong;
-			chat.chatType = Chat_Type.Arena;
-			chat.message = message;
-			chat.from = "";
+				chat.bong = (byte)bong;
+				chat.chatType = Chat_Type.Arena;
+				chat.message = line;
+				chat.from = "";
 
-			//Send it
-			target._client.sendReliable(chat);
+				//Send it
+				target._client.sendReliable(chat);
+				bong = 0;   // (the sound only once)
+			}
+		}
+
+		/// <summary>(2026-11-29, owner: "make sure no long strings like that are anywhere so it does not crash the game") the
+		/// game client crashes on a chat line that is too long (a ~340 character line did; ~210 has always been fine). Server
+		/// messages longer than <see cref="SC_Chat.SafeLineLength"/> are split at a space into several lines; a leading colour
+		/// code (&amp;, #, @, ~, !, ^, *) is repeated on each line.</summary>
+		static public List<string> ChatLines(string message)
+		{
+			List<string> lines = new List<string>();
+			if (message == null || message.Length <= SC_Chat.SafeLineLength)
+			{
+				lines.Add(message);
+				return lines;
+			}
+			string code = "&#@~!^*".IndexOf(message[0]) >= 0 ? message.Substring(0, 1) : "";
+			string rest = message;
+			int safety = 20;
+			while (rest.Length > 0 && safety-- > 0)
+			{
+				int room = SC_Chat.SafeLineLength - (lines.Count == 0 ? 0 : code.Length);
+				if (rest.Length <= room)
+				{
+					lines.Add((lines.Count == 0 ? "" : code) + rest);
+					break;
+				}
+				int cut = rest.LastIndexOf(' ', room);
+				if (cut < room / 2)
+					cut = room;
+				lines.Add((lines.Count == 0 ? "" : code) + rest.Substring(0, cut).TrimEnd());
+				rest = rest.Substring(cut).TrimStart();
+			}
+			return lines;
 		}
 
         ///////////////////////////////////////////////////
@@ -79,16 +116,21 @@ namespace InfServer.Protocol
 		/// </summary>
 		static public void Social_ArenaChat(IChatTarget a, string message, int bong)
 		{	//Prepare the chat packet
-			SC_Chat chat = new SC_Chat();
+			List<Player> targets = new List<Player>(a.getChatTargets());
+			foreach (string line in ChatLines(message))
+			{
+				SC_Chat chat = new SC_Chat();
 
-			chat.bong = (byte)bong;
-			chat.chatType = Chat_Type.Arena;
-			chat.message = message;
-			chat.from = "";
+				chat.bong = (byte)bong;
+				chat.chatType = Chat_Type.Arena;
+				chat.message = line;
+				chat.from = "";
 
-			//Send it to all arena participants
-			foreach (Player player in a.getChatTargets())
-				player._client.sendReliable(chat);
+				//Send it to all arena participants
+				foreach (Player player in targets)
+					player._client.sendReliable(chat);
+				bong = 0;
+			}
 		}
 
 		/// <summary>
@@ -96,16 +138,21 @@ namespace InfServer.Protocol
 		/// </summary>
 		static public void Social_ArenaChat(IEnumerable<Player> players, string message, int bong)
 		{	//Prepare the chat packet
-			SC_Chat chat = new SC_Chat();
+			List<Player> targets = new List<Player>(players);
+			foreach (string line in ChatLines(message))
+			{
+				SC_Chat chat = new SC_Chat();
 
-			chat.bong = (byte)bong;
-			chat.chatType = Chat_Type.Arena;
-			chat.message = message;
-			chat.from = "";
+				chat.bong = (byte)bong;
+				chat.chatType = Chat_Type.Arena;
+				chat.message = line;
+				chat.from = "";
 
-			//Send it to all arena participants
-			foreach (Player player in players)
-				player._client.sendReliable(chat);
+				//Send it to all arena participants
+				foreach (Player player in targets)
+					player._client.sendReliable(chat);
+				bong = 0;
+			}
 		}
 
 		/// <summary>
