@@ -169,6 +169,39 @@ namespace InfServer.Game
         #endregion
 
         #region State
+        /// <summary>True when a vehicle or bot in this arena uses <paramref name="id"/>.</summary>
+        public bool hasVehicleId(ushort id)
+        {
+            return _vehicles.getObjByID(id) != null;
+        }
+
+        /// <summary>
+        /// (2026-11-29, owner: a player came out of spec as a Harrier at A1 0/0 - moved it, had its sensors and his loadout,
+        /// but could not play; crashes after) bots borrow ids from the player range (1..4999, see newBot) and a player got
+        /// an id a live bot (a Harrier crew) already had: his client took the bot's Harrier as his own vehicle. Player and
+        /// bot ids are now kept apart both ways; this is the last guard - a bot found holding the player's id is removed.
+        /// </summary>
+        public void evictBotHoldingPlayerId(Player player, string where)
+        {
+            if (player == null)
+                return;
+            try
+            {
+                Vehicle clash = _vehicles.getObjByID(player._id);
+                if (clash == null || clash == player._baseVehicle || clash == player._occupiedVehicle)
+                    return;
+                Log.write(TLog.Warning, "Id clash ({0}): {1} has id {2}, held by {3} ({4}) - removing it.",
+                    where, player._alias, player._id, clash._type != null ? clash._type.Name : "?", clash.GetType().Name);
+                clash.destroy(false);
+                if (_vehicles.getObjByID(player._id) == clash)
+                    _vehicles.Remove(clash);   // destroy() left it listed: never keep it under the player's id
+            }
+            catch (Exception ex)
+            {
+                Log.write(TLog.Exception, "evictBotHoldingPlayerId({0}): {1}", where, ex);
+            }
+        }
+
         /// <summary>
         /// Called when a new player is entering our arena
         /// </summary>
@@ -183,6 +216,9 @@ namespace InfServer.Game
 
             //We're entering the arena..
             player._arena = this;
+
+            // (2026-11-29) never share the player's id with a bot - the client takes that bot's vehicle as its own
+            evictBotHoldingPlayerId(player, "arena entry");
 
             RecallPlayerStats(player);
             player.resetVars();
