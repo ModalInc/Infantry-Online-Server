@@ -75,6 +75,10 @@ namespace InfServer.Game
                         continue;
                     }
 
+                    // (2026-11-29) nor an id a bot is using (bots share 1..4999 with players - see Arena.newBot)
+                    if (isVehicleIdInUse(pk))
+                        continue;
+
                     //We have a space!
                     break;
                 }
@@ -100,6 +104,25 @@ namespace InfServer.Game
 
                 return newPlayer;
             }
+        }
+
+        /// <summary>(2026-11-29) a player in the zone has this id (bots must not take it).</summary>
+        public bool isPlayerIdTaken(ushort id)
+        {
+            return _players.ContainsKey(id);
+        }
+
+        /// <summary>(2026-11-29) a bot / vehicle in any arena has this id (a new player must not get it).</summary>
+        public bool isVehicleIdInUse(ushort id)
+        {
+            try
+            {
+                foreach (Arena a in _arenas.Values.ToList())
+                    if (a.hasVehicleId(id))
+                        return true;
+            }
+            catch (Exception ex) { Log.write(TLog.Exception, "isVehicleIdInUse: {0}", ex); }
+            return false;
         }
 
         /// <summary>

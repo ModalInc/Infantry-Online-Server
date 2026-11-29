@@ -312,6 +312,10 @@ namespace InfServer.Game
                     continue;
                 if (getPlayerById(vk) != null)
                     continue;
+                // (2026-11-29) also any player in the zone - joining, in another arena or on the way in (the arena
+                // list above misses them, and a bot under a player's id becomes that player's vehicle on his screen)
+                if (_server != null && _server.isPlayerIdTaken(vk))
+                    continue;
                 found = true;
                 break;
             }

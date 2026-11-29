@@ -7808,7 +7808,9 @@ namespace InfServer.Script.GameType_Eol
             // back. Two things stopped it: an early return whenever no PLAYER held a crown (with bots crowned that is
             // most of a round), and players who unspecced / joined after the round started had no crown entry, so the
             // lookups below threw and nothing was counted. CrownOf makes the entry on demand.
-            if (_kothGameRunning)
+            // (2026-11-29, owner: "if you kill a team member, it resets the Koth crown ... that should not happen") a team kill
+            // leaves both crowns alone: the victim's crown death isn't counted, the killer's timer isn't refreshed
+            if (_kothGameRunning && !teamKill)
             {
                 PlayerCrownStatus vs = CrownOf(victim), ks = CrownOf(killer);
                 if (vs.crown)

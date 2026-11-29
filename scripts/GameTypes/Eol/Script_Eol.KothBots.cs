@@ -151,6 +151,8 @@ namespace InfServer.Script.GameType_Eol
         {
             if (!_kothGameRunning || victim == null || _playerCrownStatus == null)
                 return;
+            if (killerBot != null && killerBot._team != null && killerBot._team == victim._team)
+                return;   // (2026-11-29) a team kill never costs a crown
             PlayerCrownStatus vs;
             if (_playerCrownStatus.TryGetValue(victim, out vs) && vs != null && vs.crown)
             {

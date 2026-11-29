@@ -1532,6 +1532,9 @@ namespace InfServer.Game
             this._lastMovement = Environment.TickCount;
             this._maxTimeCalled = false;
 
+            // (2026-11-29) a bot spawned under this player's id while he was in spec would be his vehicle on his screen
+            _arena.evictBotHoldingPlayerId(this, "unspec");
+
             // Join team first — if JoinTeam vetoes (e.g. Bot*), abort while still in spectator.
             // Previously we destroyed the spectator anyway and left players at 0,0 with no dropship warp.
             if (!team.addPlayer(this))
