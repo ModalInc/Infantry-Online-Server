@@ -18,6 +18,12 @@ namespace InfServer.Script.GameType_Eol
         const int GuardRadius = 420;
         const int GuardLeash = 750;
         int _idleSince, _idleCheckTick, _soloUntil, _driftPickTick;
+        /// <summary>(2026-11-29) following: the way the player is heading (radians, screen x/y), kept while they stand still.</summary>
+        double _followHeading;
+        bool _hasFollowHeading;
+        /// <summary>(2026-11-29, owner: "they have to follow better not wonder off straight away") a following bot that is
+        /// further than this from its player stops fighting and comes back first (was the 650 px leash + 150).</summary>
+        const int FollowComeBack = 450;
         short _idleX, _idleY;
         Helpers.ObjectState _drift;
 
@@ -162,7 +168,7 @@ namespace InfServer.Script.GameType_Eol
             Helpers.ObjectState guard = follow == null && followWait == null ? _baseScript.SquadDefendPoint(_team, now) : null;
             Helpers.ObjectState anchor = follow != null ? follow._state : (followWait ?? guard);
             int leash = guard != null ? GuardLeash : FollowLeash;
-            bool farBehind = anchor != null && Helpers.distanceTo(_state, anchor) > leash + 150;
+            bool farBehind = anchor != null && Helpers.distanceTo(_state, anchor) > (follow != null ? FollowComeBack : leash + 150);
             if (anchor != null && _target != null && (farBehind || Helpers.distanceTo(_target._state, anchor) > leash))
                 ClearActivePlayerTarget();
 
@@ -241,7 +247,8 @@ namespace InfServer.Script.GameType_Eol
                 }
             }
 
-            if (!farBehind && EolBotBrain.TryEngageTurret(this, _baseScript, now))
+            // (2026-11-29) following: no runs at a turret away from the player - only right beside them
+            if (!farBehind && (follow == null || Helpers.distanceTo(_state, follow._state) < 350) && EolBotBrain.TryEngageTurret(this, _baseScript, now))
                 return base.poll();
 
             // (2026-11-17) a Chief Engineer out of a fight repairs its team's damaged turrets / HQ nearby
@@ -300,7 +307,7 @@ namespace InfServer.Script.GameType_Eol
 
             // (2026-11-16b) a squad cut down to under half waits for its reinforcements (from the dropship)
             // instead of feeding in one by one - the leader holds round its spot, the others close up on it
-            if ((leader == null || leader == this) && _baseScript.SquadShouldRegroup(this, now))
+            if (follow == null && (leader == null || leader == this) && _baseScript.SquadShouldRegroup(this, now))   // (2026-11-29: not while following)
             {
                 DriftAround(_state.positionX, _state.positionY, now);
                 return base.poll();
@@ -308,36 +315,38 @@ namespace InfServer.Script.GameType_Eol
 
             // (2026-11-17, owner: "follow should get the bots to loosely follow them ... a good angle on a base") each bot
             // keeps its own spot round the player - behind and to the sides, 140-280 px out - and fights what it sees
-            InfServer.Game.Player lead = _baseScript.SquadFollowTarget(_team, now);
+            // (2026-11-29, owner: "the FOLLOW command needs to be better they have to follow better not wonder off straight
+            // away") like a real team mate: each bot keeps its own spot in a fan BEHIND the player - behind = the way the
+            // player is moving (it used to swing with where the player aimed, so the bots ran back and forth), kept while
+            // they stand still - runs straight there when the way is clear (paths only round walls, re-planned often), and
+            // once there it stays put instead of drifting round at random
+            InfServer.Game.Player lead = follow;
             if (lead != null)
             {
-                int fslot = Math.Abs(_id) % 6;
-                double pyaw = lead._state.yaw * 1.5 * Math.PI / 180.0;
-                double ang = pyaw + Math.PI + (fslot - 2.5) * 0.55;          // a fan behind the player
-                double dist = 140 + (fslot % 3) * 70;
-                short flx = (short)Math.Max(16, Math.Min(short.MaxValue - 16, lead._state.positionX + Math.Sin(ang) * dist));
-                short fly = (short)Math.Max(16, Math.Min(short.MaxValue - 16, lead._state.positionY - Math.Cos(ang) * dist));
-                if (BotWallAvoidance.IsImpassable(this, flx, fly))
+                Helpers.ObjectState fdest = FollowSpot(lead);
+                double fd = Helpers.distanceTo(_state, fdest);
+                if (fd > 60)
                 {
-                    flx = lead._state.positionX;
-                    fly = lead._state.positionY;
-                }
-                double fdx = _state.positionX - flx, fdy = _state.positionY - fly;
-                if (fdx * fdx + fdy * fdy > 180.0 * 180.0)
-                {
-                    Helpers.ObjectState fdest = new Helpers.ObjectState { positionX = flx, positionY = fly };
-                    bool forceF = now - _tickEliteNav > 2000;
-                    if (forceF) _tickEliteNav = now;
-                    ApplyNavigationApproach(fdest, EolHqPatrol.MakeLineClearPendingSeek(this, () => fdest), new BotNavigateOptions
+                    if (fd < 900 && _baseScript.WideLineClearFor(this, fdest))
                     {
-                        RequeueMinMs = 1200,
-                        PathStartIndex = 0,
-                        ForceRequeue = forceF,
-                        Priority = PathPriority.Combat,
-                    });
+                        Navigation?.Clear();
+                        Script_Eol.SteerStraight(this, fdest.positionX, fdest.positionY);
+                    }
+                    else
+                    {
+                        bool forceF = now - _tickEliteNav > 900;
+                        if (forceF) _tickEliteNav = now;
+                        ApplyNavigationApproach(fdest, EolHqPatrol.MakeLineClearPendingSeek(this, () => fdest), new BotNavigateOptions
+                        {
+                            RequeueMinMs = 600,
+                            PathStartIndex = 0,
+                            ForceRequeue = forceF,
+                            Priority = PathPriority.Combat,
+                        });
+                    }
                 }
                 else
-                    DriftAround(flx, fly, now, followCentre: true);
+                    HoldPosition();
                 return base.poll();
             }
 
@@ -508,6 +517,35 @@ namespace InfServer.Script.GameType_Eol
         /// Never stand still: drift round a spot like a player waiting on the group, a new point 60-150 px out
         /// every 1.5-3 s (open ground only).
         /// </summary>
+        /// <summary>(2026-11-29) this bot's spot while following <paramref name="lead"/>: a fan behind the player (6 places,
+        /// 100-200 px out), on open ground the player can see; the player's own spot if none of it is open.</summary>
+        Helpers.ObjectState FollowSpot(InfServer.Game.Player lead)
+        {
+            short px = lead._state.positionX, py = lead._state.positionY;
+            int vx = lead._state.velocityX, vy = lead._state.velocityY;
+            if (vx * vx + vy * vy > 40 * 40)
+            {   // moving: behind = opposite the way they're going
+                _followHeading = Math.Atan2(vy, vx);
+                _hasFollowHeading = true;
+            }
+            else if (!_hasFollowHeading)
+            {   // standing still from the start: behind = the side this bot is on
+                _followHeading = Math.Atan2(py - _state.positionY, px - _state.positionX);
+                _hasFollowHeading = true;
+            }
+            int slot = Math.Abs(_id) % 6;
+            for (int shrink = 0; shrink < 3; shrink++)
+            {
+                double ang = _followHeading + Math.PI + (slot - 2.5) * 0.5;
+                double dist = (100 + (slot % 3) * 50) * (1.0 - shrink * 0.35);
+                short fx = (short)Math.Max(16, Math.Min(short.MaxValue - 16, px + Math.Cos(ang) * dist));
+                short fy = (short)Math.Max(16, Math.Min(short.MaxValue - 16, py + Math.Sin(ang) * dist));
+                if (!BotWallAvoidance.IsImpassable(this, fx, fy) && EolHqPatrol.TileLineClear(_arena, px, py, fx, fy, _type))
+                    return new Helpers.ObjectState { positionX = fx, positionY = fy };
+            }
+            return new Helpers.ObjectState { positionX = px, positionY = py };
+        }
+
         void DriftAround(short sx, short sy, int now, bool followCentre = false)
         {
             if (followCentre)

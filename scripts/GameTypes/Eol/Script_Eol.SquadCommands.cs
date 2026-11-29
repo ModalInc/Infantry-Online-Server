@@ -113,6 +113,7 @@ namespace InfServer.Script.GameType_Eol
             public Bots.Bot Bot;
             public InfServer.Game.Player To;
             public int Due;
+            public int Tries;   // (2026-11-29) retries when no landing spot was free
         }
         readonly List<PendingSuitWarp> _pendingSuitWarps = new List<PendingSuitWarp>();
 
@@ -341,8 +342,9 @@ namespace InfServer.Script.GameType_Eol
                 int i = 0;
                 foreach (RoamingAttacker b in all)
                 {
-                    if (Helpers.distanceTo(b._state, player._state) < 300)
-                        continue;   // already with you
+                    if (Helpers.distanceTo(b._state, player._state) < 300
+                        && EolHqPatrol.TileLineClear(_arena, b._state.positionX, b._state.positionY, player._state.positionX, player._state.positionY, b._type))
+                        continue;   // already with you (2026-11-29: and not just behind a wall)
                     // (2026-11-17, owner: "2 second delay for bots to teleport to you")
                     _pendingSuitWarps.Add(new PendingSuitWarp { Bot = b, To = player, Due = now + SquadToMeDelayMs + i * 450 + _arena._rand.Next(300) });
                     i++;
@@ -384,7 +386,7 @@ namespace InfServer.Script.GameType_Eol
             }
             if (SummonTarget(team, order) == null)
             {
-                player.sendMessage(-1, "Squad: nobody out in the field to summon you.");
+                player.sendMessage(-1, "Squad: no commander, medic or Chief Engineer out in the field to summon you.");
                 return;
             }
             _pendingSummons.RemoveAll(s => s.Player == player);
@@ -394,16 +396,34 @@ namespace InfServer.Script.GameType_Eol
             player.sendMessage(0, "&Squad: summoning you in 3 s...");
         }
 
-        /// <summary>Who an S (the leader) or X (the bot nearest the fight / an enemy base) summons you to.</summary>
+        /// <summary>(2026-11-29, owner: "in the teams ONLY command classes summon the player, if there is more than one command
+        /// then one of them do it. at random. also Medic is able to summon. and chief engy") the bots that may summon:
+        /// the command classes (officers, pirate commander, vehicle squad captain), medics and the Chief Engineer.</summary>
+        bool CanSummonPlayers(RoamingAttacker b)
+        {
+            if (b == null || b._type == null)
+                return false;
+            int id = b._type.Id;
+            return IsSquadLeaderVehicle(id) || IsVehicleSquadCaptain(b) || IsSquadMedic(b) || id == ClsChiefEngineer;
+        }
+
+        static bool IsCommandSummoner(Script_Eol s, RoamingAttacker b)
+        {
+            return b != null && b._type != null && (IsSquadLeaderVehicle(b._type.Id) || s.IsVehicleSquadCaptain(b));
+        }
+
+        /// <summary>Who an S or X summons you to - only a commander, medic or Chief Engineer out in the field. S: one of the
+        /// commanders at random (none out: a medic / Chief Engineer at random). X: of those, the one nearest the fight /
+        /// an enemy base.</summary>
         RoamingAttacker SummonTarget(Team team, int order)
         {
-            List<RoamingAttacker> squad = EliteSquadMembers(team).FindAll(b => !b.IsDead && !IsDeploying(b) && InPlayArea(b._state.positionX, b._state.positionY, 0));
+            List<RoamingAttacker> squad = EliteSquadMembers(team).FindAll(b => !b.IsDead && !IsDeploying(b) && InPlayArea(b._state.positionX, b._state.positionY, 0) && CanSummonPlayers(b));
             RoamingAttacker to = null;
             if (order == OrderHome)
             {
-                to = EliteSquadLeader(team);
-                if (to == null || IsDeploying(to) || !squad.Contains(to))
-                    to = squad.Count > 0 ? squad[0] : null;
+                List<RoamingAttacker> cmd = squad.FindAll(b => IsCommandSummoner(this, b));
+                List<RoamingAttacker> pool = cmd.Count > 0 ? cmd : squad;
+                to = pool.Count > 0 ? pool[_arena._rand.Next(pool.Count)] : null;
             }
             else
             {
@@ -453,7 +473,7 @@ namespace InfServer.Script.GameType_Eol
                 RoamingAttacker to = SummonTarget(player._team, s.Order);
                 if (to == null)
                 {
-                    player.sendMessage(-1, "Squad: nobody out in the field to summon you.");
+                    player.sendMessage(-1, "Squad: no commander, medic or Chief Engineer out in the field to summon you.");
                     _squadOrderNext.Remove(player);
                     _squadSummonMeNext.Remove(player);
                     continue;
@@ -587,6 +607,38 @@ namespace InfServer.Script.GameType_Eol
             if (done != null) foreach (Bots.Bot b in done) _shipSummoned.Remove(b);
         }
 
+        /// <summary>(2026-11-29) where an "@" bot lands round player <paramref name="p"/>: rings 48-208 px out, 16 directions
+        /// each, nearest first; a spot counts when its tile and the 8 round it are open for the bot (not touching a wall /
+        /// red physics), the player can see it (a straight open line - same room, not over a wall), it's in an open sector
+        /// and not in a no-spawn building. None open: the player's own spot (they stand on open ground). Null only when the
+        /// player stands where bots may not go.</summary>
+        Helpers.ObjectState SquadLandingSpot(Bots.Bot b, InfServer.Game.Player p)
+        {
+            short px = p._state.positionX, py = p._state.positionY;
+            int start = _arena._rand.Next(16);
+            for (int r = 48; r <= 208; r += 32)
+                for (int k = 0; k < 16; k++)
+                {
+                    double a = (start + k) * Math.PI / 8;
+                    short x = (short)(px + Math.Cos(a) * r), y = (short)(py + Math.Sin(a) * r);
+                    if (x < 24 || y < 24)
+                        continue;
+                    bool open = true;
+                    for (int dx = -1; dx <= 1 && open; dx++)
+                        for (int dy = -1; dy <= 1 && open; dy++)
+                            if (BotWallAvoidance.IsImpassable(b, (short)(x + dx * 16), (short)(y + dy * 16)))
+                                open = false;
+                    if (!open || !EolHqPatrol.TileLineClear(_arena, px, py, x, y, b._type))
+                        continue;
+                    if (!InPlayArea(x, y, 0) || InNoBotSpawnBuilding(x, y))
+                        continue;
+                    return new Helpers.ObjectState { positionX = x, positionY = y };
+                }
+            if (InPlayArea(px, py, 0) && !InNoBotSpawnBuilding(px, py) && !_arena.getTile(px, py).Blocked)
+                return new Helpers.ObjectState { positionX = px, positionY = py };
+            return null;
+        }
+
         /// <summary>The queued "@" teleports, one bot at a time, onto open ground around the player.</summary>
         void PollSquadCommands(int now)
         {
@@ -617,9 +669,19 @@ namespace InfServer.Script.GameType_Eol
                 bool safe = !ship && InSummonSafeZone(p._state.positionX, p._state.positionY);
                 if (!ship && !safe && !InPlayArea(p._state.positionX, p._state.positionY, 0))
                     continue;
-                Helpers.ObjectState at = ship || safe ? SummonSpotInSafe(p._state) : OpenSpotNear(p._state.positionX, p._state.positionY, 160);
+                // (2026-11-29, owner: "sometimes the bots do not teleport to you when you say @ ... i suspect its because they
+                // are close to red physics? make sure they always teleport to you within the limits set already") the old spot
+                // was 10 random tries round the player that also had to join 700 open tiles - beside walls / red physics or in
+                // a room every try could miss, and that bot was skipped without a word. Now SquadLandingSpot searches rings
+                // round the player in order and only takes open ground the player can see (same room), else the player's
+                // own spot - so it always lands unless a limit (disruptor, closed sector, no-spawn building) says no.
+                Helpers.ObjectState at = ship || safe ? SummonSpotInSafe(p._state) : SquadLandingSpot(b, p);
                 if (at == null)
+                {   // (no spot right now, e.g. a crowd: try again shortly, a few times)
+                    if (w.Tries < 4)
+                        _pendingSuitWarps.Add(new PendingSuitWarp { Bot = b, To = p, Due = now + 600, Tries = w.Tries + 1 });
                     continue;
+                }
                 _deployStartTick.Remove(b);   // (one still in the dropship comes straight out)
                 WarpBot(b, at);
                 b.DamageImmuneUntilTick = NonZeroTick(now + 1500);

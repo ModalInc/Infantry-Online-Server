@@ -169,7 +169,7 @@ namespace InfServer.Script.GameType_Eol
                 if (comp._type.Name == newComp.Name)
                     densityType++;
             }
-            if (newComp.MaxTypeByPlayerRegardlessOfTeam != -1 && playerTotal >= newComp.MaxTypeByPlayerRegardlessOfTeam)
+            if (ScriptArena.ExceedsPerPlayerComputerLimit(newComp, playerTotal))
                 return newComp.MaxTypeByPlayerRegardlessOfTeam == 0 ? "that turret can't be built" : "you have the maximum allowed of this type";
             ScriptArena sa = _arena as ScriptArena;
             string groupOwned = sa != null ? sa.OnePerPlayerGroupConflict(player._alias, vehinfo.Id) : null;

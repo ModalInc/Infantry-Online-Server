@@ -172,6 +172,10 @@ namespace InfServer.Script.GameType_Eol
         /// <summary>The class the squad needs next: the first core role nobody has, else an extra fighter.</summary>
         int NextSquadClass(List<RoamingAttacker> members, Team team = null)
         {
+            // (2026-11-29, owner: "they can swap any class") the classes the players picked come first, the core roles too
+            int picked = NextChosenClass(team, members);
+            if (picked != 0)
+                return picked;
             foreach (int role in SquadCoreRoles)
                 if (!members.Exists(m => MemberHasRole(m, role)))
                     return role == -1 ? PickLeastFieldedClass(StrikeOfficerClasses) : role;
@@ -196,10 +200,10 @@ namespace InfServer.Script.GameType_Eol
             if (b == null || b._type == null)
                 return 0;
             int id = b._type.Id;
+            if (IsChosenClass(b)) return 200;   // (2026-11-29) a class the players picked stays longest
             if (id == ClsMedic || id == ClsFieldSurgeon) return 100;
             if (IsSquadLeaderVehicle(id)) return 90;
             if (id == ClsEngineer || id == ClsChiefEngineer) return 80;
-            if (IsChosenClass(b)) return 50;   // (2026-11-17) a class the players picked goes after the random fighters
             if (id == ClsHeavy) return 30;
             if (id == ClsMarine) return 20;
             if (id == ClsInfantry) return 10;

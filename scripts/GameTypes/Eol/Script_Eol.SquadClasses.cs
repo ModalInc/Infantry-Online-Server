@@ -17,12 +17,15 @@ namespace InfServer.Script.GameType_Eol
     ///   - every player on the squad must be in the dropship; "change squad" itself brings the bots that stay to the
     ///     player there (owner: "if i type squad change, that summons the squad to me in the dropship instead of @");
     ///   - once every 10 minutes per squad (owner: "to avoid overpower").
+    /// (2026-11-29, owner: "they can swap any class except they are only to have 1 of each. so if 1 person joins they can
+    /// swap out the entire 5. if 3 people join then they can swap out 3") every bot place can be picked now - the medic,
+    /// engineer and commander too (by their F11 names); places = 6 - players; still no class twice. Places left over
+    /// after the pick are filled the usual way (medic, engineer, commander, then random classes).
     /// Bots of other fighting classes are sent off and the picked classes come in a few seconds apart. The pick lasts
     /// while players are on the squad; an empty squad goes back to random classes.
     /// </summary>
     public partial class Script_Eol
     {
-        const int SquadCoreCount = 3;                     // commander, medic, Chief Engineer
         const int SquadChangeCooldownMs = 10 * 60 * 1000;
         const int SquadSwapSpawnMs = 2500;                // picked classes come in this far apart (not the usual 20 s)
 
@@ -30,7 +33,8 @@ namespace InfServer.Script.GameType_Eol
         readonly Dictionary<Team, int> _squadChangeNext = new Dictionary<Team, int>();
         readonly Dictionary<Team, int> _squadSwapLeft = new Dictionary<Team, int>();
 
-        const string SquadClassList = "Infantry, Heavy Weapons, Marine, Jump Trooper, Drop Trooper, Infiltrator, BioChem Trooper, MPAC, NeuroTAC, SciOps, BlackOps";
+        const string SquadClassList = "Combat Medic, Field Surgeon, Combat Engineer, Chief Engineer, Squad Leader, Sergeant, Lieutenant, Captain, "
+            + "Infantry, Heavy Weapons, Marine, Jump Trooper, Drop Trooper, Infiltrator, BioChem Trooper, MPAC, NeuroTAC, SciOps, BlackOps";
 
         /// <summary>(owner: "make sure they type full name of class how it is in f11") the F11 names only - capitals and
         /// spaces don't matter ("Jump Trooper" = "jumptrooper"), no short forms.</summary>
@@ -41,10 +45,12 @@ namespace InfServer.Script.GameType_Eol
             { "sciops", ClsSciOps }, { "blackops", ClsBlackOps },
             // (2026-11-23, owner: "Drop Trooper can't be found when you change squad") Drop Trooper, and BioChem by its full F11 name
             { "droptrooper", ClsDropTrooper }, { "biochemtrooper", ClsBioChem },
+            // (2026-11-29) the core roles can be picked too
+            { "combatmedic", ClsMedic }, { "fieldsurgeon", ClsFieldSurgeon }, { "combatengineer", ClsEngineer }, { "chiefengineer", ClsChiefEngineer },
+            { "squadleader", ClsSquadLeader }, { "sergeant", ClsSergeant }, { "lieutenant", ClsLieutenant }, { "captain", ClsCaptain },
         };
-        /// <summary>The core classes, so "change squad medic" gets a helpful answer.</summary>
-        static readonly HashSet<string> SquadCoreNames = new HashSet<string>
-        { "combatmedic", "medic", "fieldsurgeon", "chiefengineer", "combatengineer", "engineer", "squadleader", "sergeant", "lieutenant", "captain", "commander" };
+        /// <summary>Short names that aren't F11 names, so "change squad medic" gets a helpful answer.</summary>
+        static readonly HashSet<string> SquadCoreNames = new HashSet<string> { "medic", "engineer", "commander", "officer", "leader" };
 
         static string SquadClassDisplay(int cls)
         {
@@ -61,6 +67,14 @@ namespace InfServer.Script.GameType_Eol
                 case ClsNeuroTAC: return "NeuroTAC";
                 case ClsSciOps: return "SciOps";
                 case ClsBlackOps: return "BlackOps";
+                case ClsMedic: return "Combat Medic";
+                case ClsFieldSurgeon: return "Field Surgeon";
+                case ClsEngineer: return "Combat Engineer";
+                case ClsChiefEngineer: return "Chief Engineer";
+                case ClsSquadLeader: return "Squad Leader";
+                case ClsSergeant: return "Sergeant";
+                case ClsLieutenant: return "Lieutenant";
+                case ClsCaptain: return "Captain";
                 default: return "?";
             }
         }
@@ -100,10 +114,10 @@ namespace InfServer.Script.GameType_Eol
             return found;
         }
 
-        /// <summary>Free places for picked classes: 6 - players - the 3 core roles.</summary>
+        /// <summary>Places the players may pick: every bot place = 6 - players (1 player: 5, 3 players: 3).</summary>
         int SquadPickSlots(Team team)
         {
-            return Math.Max(0, SquadMaxWithPlayers - SquadHumans(team) - SquadCoreCount);
+            return Math.Max(0, SquadMaxWithPlayers - SquadHumans(team));
         }
 
         /// <summary>The picked classes still in force for this squad (null = random). Cleared once no players are on it.</summary>
@@ -214,7 +228,7 @@ namespace InfServer.Script.GameType_Eol
             }
             if (slots == 0)
             {
-                player.sendMessage(-1, "Squad: no free places - with this many players it's just the medic, engineer and commander.");
+                player.sendMessage(-1, "Squad: no bot places - the squad is all players.");
                 return;
             }
             List<string> unknown;
@@ -234,7 +248,7 @@ namespace InfServer.Script.GameType_Eol
             }
             if (picks.Count == 0)
             {
-                player.sendMessage(-1, (askedCore ? "Squad: the medic, engineer and commander are always in the squad - pick from: "
+                player.sendMessage(-1, (askedCore ? "Squad: use the full F11 name (e.g. Combat Medic, Chief Engineer, Squad Leader) - pick from: "
                     : "Squad: type the class name as it is in F11 - pick from: ") + SquadClassList);
                 return;
             }
@@ -252,19 +266,36 @@ namespace InfServer.Script.GameType_Eol
             _squadChosen[team] = picks;
             _squadChangeNext[team] = now + SquadChangeCooldownMs;
 
-            // send off the fighters that weren't picked (one of each picked class already here stays; the core roles stay)
+            // (2026-11-29) who stays: one bot of each picked class already here; then, for the places the pick leaves
+            // free, the most needed of the rest (medic, commander, engineer first - SquadKeepRank), no class twice.
+            // Everyone else is sent off and the missing picked classes come in.
             List<RoamingAttacker> members = EliteSquadMembers(team);
             List<int> kept = new List<int>();
+            List<int> classesIn = new List<int>();
             List<RoamingAttacker> staying = new List<RoamingAttacker>();
-            int sent = 0;
+            List<RoamingAttacker> others = new List<RoamingAttacker>();
             foreach (RoamingAttacker m in members)
             {
                 if (m == null || m.IsDead || m._type == null)
                     continue;
-                if (IsCoreSquadRole(m) || picks.Contains(m._type.Id) && !kept.Contains(m._type.Id))
+                if (picks.Contains(m._type.Id) && !kept.Contains(m._type.Id))
                 {
-                    if (!IsCoreSquadRole(m)) kept.Add(m._type.Id);
+                    kept.Add(m._type.Id); classesIn.Add(m._type.Id);
                     staying.Add(m);
+                }
+                else
+                    others.Add(m);
+            }
+            others.Sort((a, b) => SquadKeepRank(b).CompareTo(SquadKeepRank(a)));
+            int spare = slots - picks.Count;
+            int sent = 0;
+            foreach (RoamingAttacker m in others)
+            {
+                if (spare > 0 && !classesIn.Contains(m._type.Id) && !picks.Contains(m._type.Id))
+                {
+                    classesIn.Add(m._type.Id);
+                    staying.Add(m);
+                    spare--;
                     continue;
                 }
                 EnqueueVehicleDespawn(m, force: true);
@@ -280,7 +311,7 @@ namespace InfServer.Script.GameType_Eol
 
             List<string> shown = picks.ConvertAll(SquadClassDisplay);
             Helpers.Player_RouteChatRaw(team, leaderName,
-                String.Format("Copy - squad is medic, engineer, command + {0}{1}", string.Join(", ", shown),
+                String.Format("Copy - squad is {0}{1}", string.Join(", ", shown) + (picks.Count < slots ? " + the usual for the rest" : ""),
                     coming > 0 ? " - on their way" : ""), 0, Helpers.Chat_Type.Team);
             Log.write(TLog.Normal, "[Eol] {0} changed {1} to {2} ({3} sent off, {4} brought into the dropship).", player._alias, team._name, string.Join(", ", shown), sent, brought);
         }

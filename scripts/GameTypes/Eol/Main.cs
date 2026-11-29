@@ -787,8 +787,12 @@ namespace InfServer.Script.GameType_Eol
             // Disruptor / Sentry TD say "1024 pixels" but their item value is 512: the engine checked 512 px, so a player
             // 512-1024 px from a TD could still be summoned / teleport. Every anti-warp distance counts double here.
             _arena.AntiWarpScale = 2.0;
-            // (2026-11-23, owner: "1 maser OR 1 healer turret OR 1 energizer turret") one of these per player, in total
-            ScriptArena.OnePerPlayerComputerGroup = new HashSet<int> { 823, 822, 830 };   // Maser, Heal, Recharge
+            // (2026-11-29, owner: "it should be team limit, not person limit ... when he swapped teams it said he could not
+            // build any turrets even though he had none in his team") turret limits are per TEAM only: the .veh per-player
+            // counts counted a player's turrets on ANY team. Was also "1 maser OR 1 healer OR 1 energizer" per player
+            // (OnePerPlayerComputerGroup 823/822/830) - gone; the .veh team limits stay (Maser 4, Heal 2, Recharge 2).
+            ScriptArena.ComputerLimitsTeamOnly = true;
+            ScriptArena.OnePerPlayerComputerGroup = new HashSet<int>();
             // (2026-11-23, owner: "autogun AT and Flak - need FCU 1 of ea per team ... on TOP of the current turret limit.
             // they can only choose either AT or FLAK") one of Flak 412 / AT 413 per team, and the team needs a live FCU
             ScriptArena.OnePerTeamComputerGroup = new HashSet<int> { 412, 413 };
@@ -797,8 +801,7 @@ namespace InfServer.Script.GameType_Eol
             // (2026-11-23, owner: on a turret limit, say what they CAN build) shown after every refused build
             ScriptArena.ComputerLimitHelp = new string[]
             {
-                "&Build limits - each player: 2 MG, 2 Plasma, 1 Rocket AP, 1 Sentry, 1 HQ (one base).",
-                "&Plus ONE of: Maser, Heal or Recharge turret.",
+                "&Turret limits are per team (10 turrets in all): 4 MG, 4 Plasma, 4 Rocket AP, 4 Maser, 2 Heal, 2 Recharge, 1 Sentry, 1 HQ.",
                 "&Each team: ONE Flak or ONE AT turret (needs an FCU), on top of the 10-turret team cap.",
                 "&Structures, 1 each: FCU, Factory, Field Converter, TerraFormer Titanium, TerraFormer Tsolvy.",
                 "&Walls, each team: 30 Tier 1, 30 Tier 2, 30 Tier 3.",
@@ -8426,8 +8429,45 @@ namespace InfServer.Script.GameType_Eol
                 ResetClassToConscript(player);
                 return false;
             }
+            // (2026-11-29, owner: "an item that costs 250,000 that gives you 10k experience") F11 Special Training
+            // (.rpg attribute -21): pay the cash, get the experience - the attribute itself is never added, so it can be
+            // bought again and again
+            // (owner: "make sure there is absolutely no way to abuse the special training") no cash, no experience:
+            //   - the cash is checked and taken in one step under a lock, so two quick clicks can't both pass the check;
+            //   - the experience is only given after the cash is gone (and only if it really went down by the price);
+            //   - the request is always refused afterwards, so the attribute never lands on the player - nothing to
+            //     sell back, and its .rpg price / cash adjustment are 0, so even a mod-added one is worth nothing.
+            if (player != null && skill != null && skill.SkillId == SpecialTrainingSkillId)
+            {
+                lock (player)
+                {
+                    int before = player.Cash;
+                    if (before < SpecialTrainingCash)
+                    {
+                        player.sendMessage(-1, String.Format("Special Training costs {0:N0} cash - you have {1:N0}.", SpecialTrainingCash, before));
+                        return false;
+                    }
+                    player.Cash = before - SpecialTrainingCash;
+                    if (player.Cash != before - SpecialTrainingCash)
+                    {   // (the cash didn't go down by the price: no experience)
+                        Log.write(TLog.Warning, "[Eol] Special Training for {0} refused: cash {1} -> {2}.", player._alias, before, player.Cash);
+                        return false;
+                    }
+                    player.Experience += SpecialTrainingExp;
+                    player._skills.Remove(SpecialTrainingSkillId);
+                }
+                player.syncState();
+                player.sendMessage(0, String.Format("&Special Training complete: +{0:N0} experience (-{1:N0} cash).", SpecialTrainingExp, SpecialTrainingCash));
+                Log.write(TLog.Normal, "[Eol] {0} bought Special Training (+{1} exp, -{2} cash).", player._alias, SpecialTrainingExp, SpecialTrainingCash);
+                return false;
+            }
             return true;
         }
+
+        /// <summary>The .rpg's "Special Training" entry (Character Attributes): 250,000 cash -> 10,000 experience.</summary>
+        const int SpecialTrainingSkillId = -21;
+        const int SpecialTrainingCash = 250000;
+        const int SpecialTrainingExp = 10000;
 
         /// <summary>The .rpg's "Class Reset" entry (category "Reset").</summary>
         const int ClassResetSkillId = -666;
