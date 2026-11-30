@@ -8434,7 +8434,11 @@ namespace InfServer.Script.GameType_Eol
             // F11 "Class Reset" (.rpg attribute -666): back to Conscript - handled here, the attribute itself is never added
             if (player != null && skill != null && skill.SkillId == ClassResetSkillId)
             {
-                ResetClassToConscript(player);
+                // (2026-11-30, owner: "make class reset only doable in spec too")
+                if (!player.IsSpectator)
+                    player.sendMessage(-1, "Class Reset can only be done in spectator mode - spec first.");
+                else
+                    ResetClassToConscript(player);
                 return false;
             }
             // (2026-11-30) F11 "Attributes Reset" (.rpg -667): 250,000 cash -> the attributes go, the experience paid for them comes back
@@ -8508,6 +8512,12 @@ namespace InfServer.Script.GameType_Eol
             double power;
             Double.TryParse(_arena._server._zoneConfig.rpg.attributeCountPower, out power);   // (exactly as the engine reads it)
 
+            // (2026-11-30, owner: "attributes reset should make you go back to conscript class, and can only be done in spec")
+            if (!player.IsSpectator)
+            {
+                player.sendMessage(-1, "Attributes Reset can only be done in spectator mode - spec first.");
+                return;
+            }
             long refund = 0;
             int points = 0;
             List<int> resetIds = new List<int>();
@@ -8548,8 +8558,9 @@ namespace InfServer.Script.GameType_Eol
                     player._skills.Remove(id);
                 player.Experience = (int)Math.Min(int.MaxValue, (long)player.Experience + Math.Max(0, refund));
             }
+            ResetClassToConscript(player, quiet: true);   // (back to Conscript as well - quiet: its own messages would repeat this one)
             player.syncState();
-            player.sendMessage(0, String.Format("&Attributes Reset: {0} attribute point{1} removed, +{2:N0} experience back (-{3:N0} cash).",
+            player.sendMessage(0, String.Format("&Attributes Reset: {0} attribute point{1} removed, +{2:N0} experience back (-{3:N0} cash). You are a Conscript again.",
                 points, points == 1 ? "" : "s", refund, SkillResetCash));
             Log.write(TLog.Normal, "[Eol] {0} Attributes Reset: {1} points, +{2} exp, -{3} cash.", player._alias, points, refund, SkillResetCash);
         }
@@ -8560,7 +8571,7 @@ namespace InfServer.Script.GameType_Eol
         /// as they are (it does not go through skillModify, which charges experience, adjusts cash and can clear the
         /// inventory). The Conscript body is applied the way skillModify applies a class's default vehicle.
         /// </summary>
-        void ResetClassToConscript(InfServer.Game.Player player)
+        void ResetClassToConscript(InfServer.Game.Player player, bool quiet = false)
         {
             SkillInfo conscript = _arena._server._assets.getSkillByName("Conscript");
             if (conscript == null)
@@ -8579,7 +8590,8 @@ namespace InfServer.Script.GameType_Eol
                     onlyConscript = false;
             if (onlyConscript)
             {
-                player.sendMessage(0, "&You are already a Conscript.");
+                if (!quiet)
+                    player.sendMessage(0, "&You are already a Conscript.");
                 return;
             }
 
@@ -8611,7 +8623,8 @@ namespace InfServer.Script.GameType_Eol
                     player.setDefaultVehicle(body);
             }
             player.syncState();
-            player.sendMessage(0, "&Class reset - you are a Conscript again. Your weapons, experience and cash are unchanged.");
+            if (!quiet)
+                player.sendMessage(0, "&Class reset - you are a Conscript again. Your weapons, experience and cash are unchanged.");
         }
 
         /// <summary>
