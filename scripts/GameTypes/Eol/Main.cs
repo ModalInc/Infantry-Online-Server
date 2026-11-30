@@ -772,6 +772,14 @@ namespace InfServer.Script.GameType_Eol
             foreach (int harrierSeat in new[] { 121, 512, 126, 515 })   // GV-s, GV-s Turret, GV-s A2, GV-s A2 Turret
                 ScriptArena.TransportOnlyVehicles.Add(harrierSeat);
             ApplyEolRouteBands(EolRouteFull, EolRouteMid, EolRouteFar);
+            // (2026-11-30) local diagnostics only: a file explosion_diag.on next to the server logs every SBD1500 (1518) and
+            // Disruptor (1434) blast per vehicle it reaches ("[blast]" in the server log). Never present live.
+            if (System.IO.File.Exists("explosion_diag.on"))
+            {
+                Vehicle.ExplosionDiagIds.Add(1518);
+                Vehicle.ExplosionDiagIds.Add(1434);
+                ScriptArena.StunDebugLog = true;
+            }
             // (2026-11-15) Eol never resets when it empties: the public arena stays open with every structure where
             // it was (this arena only - private arenas still close when their last player leaves). Bots are only
             // there while somebody is (see PollEmptyArena).
@@ -8429,6 +8437,12 @@ namespace InfServer.Script.GameType_Eol
                 ResetClassToConscript(player);
                 return false;
             }
+            // (2026-11-30) F11 "Skill Reset" (.rpg -667): 250,000 cash -> the attributes go, the experience paid for them comes back
+            if (player != null && skill != null && skill.SkillId == SkillResetSkillId)
+            {
+                ResetAttributes(player);
+                return false;
+            }
             // (2026-11-29, owner: "an item that costs 250,000 that gives you 10k experience") F11 Special Training
             // (.rpg attribute -21): pay the cash, get the experience - the attribute itself is never added, so it can be
             // bought again and again
@@ -8471,6 +8485,74 @@ namespace InfServer.Script.GameType_Eol
 
         /// <summary>The .rpg's "Class Reset" entry (category "Reset").</summary>
         const int ClassResetSkillId = -666;
+
+        /// <summary>The .rpg's "Skill Reset" entry (category "Reset"): 250,000 cash.</summary>
+        const int SkillResetSkillId = -667;
+        const int SkillResetCash = 250000;
+
+        /// <summary>
+        /// (2026-11-30, owner: "a Skill Reset in the reset menu ... refunds the experience you have paid for the attributes ...
+        /// cleanly so theres no bugs ... it should cost 250k cash") every bought attribute goes and the experience it cost
+        /// comes back, worked out exactly as the server charged it (Player.skillModify: level 1 = price + base, level k =
+        /// k^AttributeCountPower x price + base - the zone's current .rpg / .cfg prices).
+        ///   - Attributes that paid out cash (Commerce: +100,000 a point) are kept: refunding them would let a player buy
+        ///     them again for more cash (3 points = 300k > the 250k fee - a money loop).
+        ///   - Special Training / Class Reset / Skill Reset are never on a player (always refused), so never counted.
+        ///   - Same safety as Special Training: one lock, the cash is checked and taken first, the experience only after the
+        ///     cash really went down; the request itself is always refused, so "Skill Reset" never lands on the player.
+        ///   - No attribute to reset: nothing is charged. Class, cash (minus the fee), weapons and gear are untouched.
+        /// </summary>
+        void ResetAttributes(InfServer.Game.Player player)
+        {
+            int baseCost = _arena._server._zoneConfig.rpg.attributeBaseCost;
+            double power;
+            Double.TryParse(_arena._server._zoneConfig.rpg.attributeCountPower, out power);   // (exactly as the engine reads it)
+
+            long refund = 0;
+            int points = 0;
+            List<int> resetIds = new List<int>();
+            lock (player)
+            {
+                foreach (KeyValuePair<int, InfServer.Game.Player.SkillItem> kv in player._skills)
+                {
+                    SkillInfo s = kv.Value?.skill;
+                    if (kv.Key >= 0 || s == null || kv.Value.quantity <= 0)
+                        continue;
+                    if (kv.Key == SpecialTrainingSkillId || kv.Key == ClassResetSkillId || kv.Key == SkillResetSkillId)
+                        continue;
+                    if (s.CashAdjustment != 0)
+                        continue;   // (Commerce - paid out cash: kept, see above)
+                    for (int k = 1; k <= kv.Value.quantity; k++)
+                        refund += k == 1 ? s.Price + baseCost : (long)(int)(Math.Pow(k, power) * s.Price + baseCost);
+                    points += kv.Value.quantity;
+                    resetIds.Add(kv.Key);
+                }
+                if (resetIds.Count == 0)
+                {
+                    player.sendMessage(-1, "Skill Reset: you have no attributes to reset (Commerce is kept).");
+                    return;
+                }
+                int before = player.Cash;
+                if (before < SkillResetCash)
+                {
+                    player.sendMessage(-1, String.Format("Skill Reset costs {0:N0} cash - you have {1:N0}.", SkillResetCash, before));
+                    return;
+                }
+                player.Cash = before - SkillResetCash;
+                if (player.Cash != before - SkillResetCash)
+                {
+                    Log.write(TLog.Warning, "[Eol] Skill Reset for {0} refused: cash {1} -> {2}.", player._alias, before, player.Cash);
+                    return;
+                }
+                foreach (int id in resetIds)
+                    player._skills.Remove(id);
+                player.Experience = (int)Math.Min(int.MaxValue, (long)player.Experience + Math.Max(0, refund));
+            }
+            player.syncState();
+            player.sendMessage(0, String.Format("&Skill Reset: {0} attribute point{1} removed, +{2:N0} experience back (-{3:N0} cash).",
+                points, points == 1 ? "" : "s", refund, SkillResetCash));
+            Log.write(TLog.Normal, "[Eol] {0} Skill Reset: {1} points, +{2} exp, -{3} cash.", player._alias, points, refund, SkillResetCash);
+        }
 
         /// <summary>
         /// (2026-11-15) F11 Class Reset did nothing: nothing handled the -666 entry. Now it puts the player back in the

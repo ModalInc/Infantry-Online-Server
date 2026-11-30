@@ -455,8 +455,12 @@ namespace InfServer.Game
         /// </summary>		
         public void applyExplosionDamage(bool bImpliedExplosion, Player attacker, int dmgX, int dmgY, ItemInfo.Projectile wep)
         {	//Quick check to make sure that the weapon is even damaging before we do math
+            bool diag = wep != null && ExplosionDiagIds.Contains(wep.id);
             if (IsDamageImmune)
+            {
+                if (diag) ExplosionDiag(wep, "skipped: spawn-protected / damage immune");
                 return;
+            }
             // (2026-11-22) the stun radius counts too - a round whose stun reaches further than its damage (or has only a
             // stun) still stuns what it reaches
             int maxRadius = Math.Max(Helpers.getMaxBlastRadius(wep), wep.antiEffectsRadius);
@@ -470,7 +474,10 @@ namespace InfServer.Game
                 {
                     case 2:			//Enemy
                         if (attacker._team == _team)
+                        {
+                            if (diag) ExplosionDiag(wep, "skipped: same team as the shooter (enemy-only weapon)");
                             return;
+                        }
                         break;
 
                     case 3:			//Friendly but self
@@ -489,7 +496,10 @@ namespace InfServer.Game
             // walling bots from the other side and milking xp") a wall between the blast and this vehicle stops it all
             // (damage and stun)
             if (BlastBlockedByWall(dmgX, dmgY))
+            {
+                if (diag) ExplosionDiag(wep, "skipped: wall between the blast and it");
                 return;
+            }
 
             //Find the radius at which we were closest to the blast
             double radius = getImpliedRadius(dmgX, dmgY, maxRadius + _type.TriggerRadius);
@@ -552,6 +562,12 @@ namespace InfServer.Game
             if (radius <= wep.antiEffectsRadius && !(attacker != null && _bBotVehicle))
                 ApplyAntiEffects(wep);
 
+            if (diag)
+                ExplosionDiag(wep, string.Format("blast {0},{1} reach {2:0} px (stun reach {3}): damage {4:0.0} hp, stun {5}, hp now {6}",
+                    dmgX, dmgY, radius, wep.antiEffectsRadius, netDamage * DamageTakenPercent / 100.0 / 1000,
+                    radius <= wep.antiEffectsRadius && HasAntiEffects(wep) ? (!(attacker != null && _bBotVehicle) ? "yes" : "via hit report") : "no",
+                    _state.health - (netDamage > 0 ? (int)Math.Round(netDamage * DamageTakenPercent / 100.0 / 1000) : 0)));
+
             //Apply the damage
             if (netDamage > 0)
             {
@@ -571,6 +587,17 @@ namespace InfServer.Game
                     kill(null, wep.id);
                 _state.health = 0;
             }
+        }
+
+        /// <summary>(2026-11-30) Local diagnostics: weapon ids whose blasts are logged per vehicle they reach (server log,
+        /// "[blast]"). Empty = off (live). The Eol script fills it only when a file explosion_diag.on sits next to the server.</summary>
+        public static readonly HashSet<int> ExplosionDiagIds = new HashSet<int>();
+
+        void ExplosionDiag(ItemInfo.Projectile wep, string what)
+        {
+            Log.write(TLog.Normal, "[blast] {0} (#{1}) on {2} '{3}' team {4} at {5},{6}: {7}", wep.name, wep.id,
+                this is InfServer.Bots.Bot ? "bot" : (this is Computer ? "computer" : "vehicle"),
+                _type != null ? _type.Name : "?", _team != null ? _team._name : "-", _state.positionX, _state.positionY, what);
         }
 
         /// <summary>(2026-11-23) Does this round stun (any anti effect)?</summary>
