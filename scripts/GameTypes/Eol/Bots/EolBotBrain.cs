@@ -1018,6 +1018,17 @@ namespace InfServer.Script.GameType_Eol
                 }
             }
 
+            // (2026-12-01, owner: "they dont swap half way inbetween causing issues of not firing") a gun just taken (main / sidearm /
+            // misc / melee) that is waiting out the switch pause stays the choice until it has fired - the rotation changing its
+            // mind meanwhile would only waste the pause (grenade and opener have their own paths above)
+            WeaponController held = self.HeldWeapon;
+            if (self.HeldWeaponPending && held != null && !ReferenceEquals(held, gun) && !ReferenceEquals(held, xm.Grenade) && !ReferenceEquals(held, xm.Opener)
+                && (ReferenceEquals(held, self._weaponClose) || ReferenceEquals(held, self._weaponFar) || ReferenceEquals(held, xm.Misc) || ReferenceEquals(held, xm.Melee))
+                && GunReaches(held, dist))
+            {
+                gun = held;
+                self._weapon = gun;
+            }
             if (gun == null)
             {
                 _fNoGun++;

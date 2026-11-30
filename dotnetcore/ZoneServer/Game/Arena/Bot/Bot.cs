@@ -867,7 +867,20 @@ namespace InfServer.Bots
         }
 
         int _lastFiredItemId, _tickOtherWeaponReady;
-        public static int BotMaxSwitchDelayMs = 350;
+        /// <summary>(2026-12-01, owner: respect "the laws of the guns i.e time inbetween guns") the longest switch pause a bot pays.
+        /// Was 350 ms (a grenade went off 0.35 s after an AR shot - "two weapons at once"); now the gun's own fireDelayOther,
+        /// as for a player (the one-trigger hold, TakeTrigger, keeps bots from wasting that pause by changing their mind).</summary>
+        public static int BotMaxSwitchDelayMs = 10000;
+
+        // (2026-12-01) one trigger finger: the gun in hand, when it was taken, its first / last shot, and when the switch to it
+        // may fire (the previous gun's fireDelayOther). Per-item next shot, so two controllers of one item can't both fire.
+        WeaponController _heldWeapon;
+        int _heldFirstShot, _heldLastShot, _heldReadyTick;
+        readonly System.Collections.Generic.Dictionary<int, int> _itemNextShot = new System.Collections.Generic.Dictionary<int, int>();
+        /// <summary>After a new gun's first shot the bot keeps it at least this long (no flip-flopping), unless it has to reload.</summary>
+        public static int BotCommitMinMs = 1500;
+        /// <summary>A gun just taken that still hasn't fired this long after it could have is given up (e.g. the target left its reach).</summary>
+        public static int BotSwitchGiveUpMs = 2500;
 
         #region Stand-still guns + weapon energy (2026-11-17)
         int _plantItem, _plantFireFrom, _plantUntil, _nextPlant;
@@ -1071,20 +1084,92 @@ namespace InfServer.Bots
             // (2026-11-23) stunned: no firing on ANY path (the bot-vs-bot shot path never checked the stun)
             if (IsFireStunned)
                 return false;
+            int now = Environment.TickCount, next;
+            // (2026-12-01) the same item never fires twice inside its own shot gap, whichever controller holds it
+            if (_itemNextShot.TryGetValue(w.ItemID, out next) && now - next < 0)
+                return false;
             if (_lastFiredItemId == 0 || w.ItemID == _lastFiredItemId)
                 return true;
-            return Environment.TickCount - _tickOtherWeaponReady >= 0;
+            return now - _tickOtherWeaponReady >= 0;
         }
+
+        /// <summary>
+        /// (2026-12-01, owner: "they shouldnt be able to shoot an AR and grenade at same time ... ok i will shoot ar, now i want to
+        /// shoot a grenade so i do, then i want to go back to AR etc. no changing mind") one gun in hand, like a player:
+        ///  - the gun in hand: only its own timing;
+        ///  - a different gun is taken only when the one in hand is done: it has fired and been held BotCommitMinMs, or it is
+        ///    reloading, or it hasn't fired for BotSwitchGiveUpMs (taken and never fired: BotSwitchGiveUpMs after it could);
+        ///  - once taken, nothing else fires until it has fired (or been given up) - the switch pause (the last gun's
+        ///    fireDelayOther) is waited out on that gun, never wasted by swapping back.
+        /// Every bot shot goes through here (BotCombat.TryAimAndFire). True = this gun may fire now.
+        /// </summary>
+        public bool TakeTrigger(WeaponController w)
+        {
+            if (w == null)
+                return false;
+            int now = Environment.TickCount;
+            WeaponController held = _heldWeapon;
+            if (held == null || held.ItemID == w.ItemID)
+            {
+                if (held == null) { _heldFirstShot = 0; _heldReadyTick = now; }
+                _heldWeapon = w;
+                return CanFireWeaponNow(w);
+            }
+            bool heldDone;
+            if (_heldFirstShot == 0)
+                heldDone = now - _heldReadyTick >= BotSwitchGiveUpMs;
+            else
+                heldDone = now - _heldFirstShot >= BotCommitMinMs
+                    || (held.IsReloading && held.ReloadMsLeft > 300)
+                    || now - _heldLastShot >= BotSwitchGiveUpMs;
+            if (!heldDone)
+                return false;
+            // take the new gun: it may fire once the last gun's switch pause is over
+            _heldWeapon = w;
+            _heldFirstShot = 0;
+            _heldReadyTick = _lastFiredItemId != 0 && _lastFiredItemId != w.ItemID && _tickOtherWeaponReady - now > 0 ? _tickOtherWeaponReady : now;
+            return CanFireWeaponNow(w);
+        }
+
+        /// <summary>
+        /// (2026-12-01, owner: bots use repulsor coils "natural ... if a grenade is coming towards them or a rocket or RR") a suit
+        /// device used as a reflex (the repulsor field): it goes off at once - the gun in hand keeps its place - unless the bot is
+        /// stunned, it already fired something this instant, or the item is inside its own shot gap. Afterwards every gun waits
+        /// the item's own pause (<paramref name="pauseMs"/>, its fireDelayOther). Clients see the item used like a player's.
+        /// </summary>
+        public bool FireReflexItem(int itemId, int pauseMs)
+        {
+            if (itemId <= 0 || IsFireStunned || _itemUseID != 0)
+                return false;
+            int now = Environment.TickCount, next;
+            if (_itemNextShot.TryGetValue(itemId, out next) && now - next < 0)
+                return false;
+            _itemUseID = itemId;
+            _lastFiredItemId = itemId;
+            _tickOtherWeaponReady = now + Math.Max(0, pauseMs);
+            _itemNextShot[itemId] = now + 250;
+            LastShotTick = now == 0 ? 1 : now;
+            return true;
+        }
+
+        /// <summary>The gun this bot has in hand (null = none yet).</summary>
+        public WeaponController HeldWeapon { get { return _heldWeapon; } }
+        /// <summary>The gun in hand was just taken and hasn't fired yet (the bot is waiting out the switch pause on it).</summary>
+        public bool HeldWeaponPending { get { return _heldWeapon != null && _heldFirstShot == 0; } }
 
         public void NoteWeaponFired(WeaponController w)
         {
             if (w == null)
                 return;
+            int now = Environment.TickCount;
             _lastFiredItemId = w.ItemID;
-            // (2026-11-17, owner: "make sure they are firing on reload ... always") the swap to another gun is capped at 0.35 s
-            // for bots - the full 1.5-3 s item switch delay left them waiting instead of shooting while the main reloaded
-            _tickOtherWeaponReady = Environment.TickCount + Math.Min(BotMaxSwitchDelayMs, Math.Max(0, w.FireDelayOtherMs));
-            LastShotTick = Environment.TickCount == 0 ? 1 : Environment.TickCount;
+            // (2026-12-01) the full switch pause (was capped at 0.35 s - "two weapons at once")
+            _tickOtherWeaponReady = now + Math.Min(BotMaxSwitchDelayMs, Math.Max(0, w.FireDelayOtherMs));
+            _itemNextShot[w.ItemID] = now + Math.Max(WeaponController.MinShotGapMs, w.FireDelayMs);
+            if (_heldWeapon == null || _heldWeapon.ItemID != w.ItemID) { _heldWeapon = w; _heldFirstShot = 0; }
+            if (_heldFirstShot == 0) _heldFirstShot = now == 0 ? 1 : now;
+            _heldLastShot = now;
+            LastShotTick = now == 0 ? 1 : now;
             LastFiredWeapon = w;
         }
 
