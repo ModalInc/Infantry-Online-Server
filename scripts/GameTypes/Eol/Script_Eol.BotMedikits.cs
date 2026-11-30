@@ -60,7 +60,11 @@ namespace InfServer.Script.GameType_Eol
                 patient._state.health = (short)Math.Min(pmax, patient._state.health + Math.Max(10, (int)Math.Round(pmax * BotMedikitHealShare)));
                 _botMedikitsUsed[healer] = used + 1;
                 _botMedikitNext[healer] = now + BotMedikitCooldownMs;
-                if (_arena._rand.Next(3) == 0)
+                // (2026-11-30, owner: "a infil in the squad was saying medikit stuff. please make sure only medic classes are saying
+                // those things") every bot still uses its 2 medikits, but only a medic class (Combat Medic / Field Surgeon /
+                // board medic) says so in squad chat
+                if (healer._type != null && (healer._type.Id == ClsMedic || healer._type.Id == ClsFieldSurgeon || IsBoardMedic(healer))
+                    && _arena._rand.Next(3) == 0)
                     SquadSay(healer, Pick3("patching you up", "medikit, hold still", "got you covered"));
             }
             if (_botMedikitsUsed.Count > 200)
