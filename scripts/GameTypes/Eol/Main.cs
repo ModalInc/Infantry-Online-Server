@@ -8437,7 +8437,7 @@ namespace InfServer.Script.GameType_Eol
                 ResetClassToConscript(player);
                 return false;
             }
-            // (2026-11-30) F11 "Skill Reset" (.rpg -667): 250,000 cash -> the attributes go, the experience paid for them comes back
+            // (2026-11-30) F11 "Attributes Reset" (.rpg -667): 250,000 cash -> the attributes go, the experience paid for them comes back
             if (player != null && skill != null && skill.SkillId == SkillResetSkillId)
             {
                 ResetAttributes(player);
@@ -8486,7 +8486,7 @@ namespace InfServer.Script.GameType_Eol
         /// <summary>The .rpg's "Class Reset" entry (category "Reset").</summary>
         const int ClassResetSkillId = -666;
 
-        /// <summary>The .rpg's "Skill Reset" entry (category "Reset"): 250,000 cash.</summary>
+        /// <summary>The .rpg's "Attributes Reset" entry (category "Reset"): 250,000 cash.</summary>
         const int SkillResetSkillId = -667;
         const int SkillResetCash = 250000;
 
@@ -8497,9 +8497,9 @@ namespace InfServer.Script.GameType_Eol
         /// k^AttributeCountPower x price + base - the zone's current .rpg / .cfg prices).
         ///   - Attributes that paid out cash (Commerce: +100,000 a point) are kept: refunding them would let a player buy
         ///     them again for more cash (3 points = 300k > the 250k fee - a money loop).
-        ///   - Special Training / Class Reset / Skill Reset are never on a player (always refused), so never counted.
+        ///   - Special Training / Class Reset / Attributes Reset are never on a player (always refused), so never counted.
         ///   - Same safety as Special Training: one lock, the cash is checked and taken first, the experience only after the
-        ///     cash really went down; the request itself is always refused, so "Skill Reset" never lands on the player.
+        ///     cash really went down; the request itself is always refused, so "Attributes Reset" never lands on the player.
         ///   - No attribute to reset: nothing is charged. Class, cash (minus the fee), weapons and gear are untouched.
         /// </summary>
         void ResetAttributes(InfServer.Game.Player player)
@@ -8529,19 +8529,19 @@ namespace InfServer.Script.GameType_Eol
                 }
                 if (resetIds.Count == 0)
                 {
-                    player.sendMessage(-1, "Skill Reset: you have no attributes to reset (Commerce is kept).");
+                    player.sendMessage(-1, "Attributes Reset: you have no attributes to reset (Commerce is kept).");
                     return;
                 }
                 int before = player.Cash;
                 if (before < SkillResetCash)
                 {
-                    player.sendMessage(-1, String.Format("Skill Reset costs {0:N0} cash - you have {1:N0}.", SkillResetCash, before));
+                    player.sendMessage(-1, String.Format("Attributes Reset costs {0:N0} cash - you have {1:N0}.", SkillResetCash, before));
                     return;
                 }
                 player.Cash = before - SkillResetCash;
                 if (player.Cash != before - SkillResetCash)
                 {
-                    Log.write(TLog.Warning, "[Eol] Skill Reset for {0} refused: cash {1} -> {2}.", player._alias, before, player.Cash);
+                    Log.write(TLog.Warning, "[Eol] Attributes Reset for {0} refused: cash {1} -> {2}.", player._alias, before, player.Cash);
                     return;
                 }
                 foreach (int id in resetIds)
@@ -8549,9 +8549,9 @@ namespace InfServer.Script.GameType_Eol
                 player.Experience = (int)Math.Min(int.MaxValue, (long)player.Experience + Math.Max(0, refund));
             }
             player.syncState();
-            player.sendMessage(0, String.Format("&Skill Reset: {0} attribute point{1} removed, +{2:N0} experience back (-{3:N0} cash).",
+            player.sendMessage(0, String.Format("&Attributes Reset: {0} attribute point{1} removed, +{2:N0} experience back (-{3:N0} cash).",
                 points, points == 1 ? "" : "s", refund, SkillResetCash));
-            Log.write(TLog.Normal, "[Eol] {0} Skill Reset: {1} points, +{2} exp, -{3} cash.", player._alias, points, refund, SkillResetCash);
+            Log.write(TLog.Normal, "[Eol] {0} Attributes Reset: {1} points, +{2} exp, -{3} cash.", player._alias, points, refund, SkillResetCash);
         }
 
         /// <summary>
