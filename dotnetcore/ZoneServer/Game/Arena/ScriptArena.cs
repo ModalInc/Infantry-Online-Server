@@ -1202,8 +1202,17 @@ namespace InfServer.Game
         /// </summary>
         public override void handlePlayerExplosion(Player from, CS_Explosion update)
         {	//Damage any computer vehicles (future, also bots) in the blast radius
+            bool diag = Vehicle.ExplosionDiagIds.Contains(update.explosionID);
+            if (diag)
+                Log.write(TLog.Normal, "[blast] report #{0} from {1} at {2},{3},{4} (shooter at {5},{6}, in vehicle {7})", update.explosionID,
+                    from != null ? from._alias : "?", update.positionX, update.positionY, update.positionZ,
+                    from?._state != null ? from._state.positionX : 0, from?._state != null ? from._state.positionY : 0,
+                    from?._occupiedVehicle?._type != null ? from._occupiedVehicle._type.Name : "-");
             if (from != null && TransportOnlyBlocks(from, update.explosionID))
+            {
+                if (diag) Log.write(TLog.Normal, "[blast] dropped: shooter rides a transport-only vehicle");
                 return;
+            }
             if (from == null)
             {
                 Log.write(TLog.Error, "handlePlayerExplosion(): Called with null player.");
@@ -1241,6 +1250,8 @@ namespace InfServer.Game
                     maxDamageRadius = usedWep.explosionRecoilRadius;
 
                 List<Vehicle> vechs = _vehicles.getObjsInRange(update.positionX, update.positionY, maxDamageRadius + 500);
+                if (diag)
+                    Log.write(TLog.Normal, "[blast] #{0}: {1} vehicles within {2} px", update.explosionID, vechs.Count, maxDamageRadius + 500);
                 //Notify all vehicles in the vicinity
                 foreach (Vehicle v in vechs)
                     if (!v.IsDead)
@@ -1258,6 +1269,11 @@ namespace InfServer.Game
         /// damage mode 2 = enemies only, 3 / 4 = own team only, anything else = everyone (Zap Glove / Electro Stunner are 5).</summary>
         static bool StunReaches(ItemInfo.Projectile p, Player from, Bot b)
         {
+            // (2026-11-30, owner: the Disruptor "hits the vehicle too (not someone on foot)") a round with a positive trigger
+            // weight only goes off on things at least that heavy (the client's rule) - its stun only takes bots in a vehicle
+            // that heavy (Disruptor 90,000: boards, packs and every vehicle; never a soldier on foot at 10,000)
+            if (p.triggerWeight > 0 && (b._type == null || b._type.Weight < p.triggerWeight))
+                return false;
             switch (p.damageMode)
             {
                 case 2: return b._team != from._team;

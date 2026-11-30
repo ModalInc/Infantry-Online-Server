@@ -34,6 +34,14 @@ namespace InfServer.Script.GameType_Eol
             new FieldVehicle { VehId = VehHarrierGvsA2, TileX = 1362, TileY = 393, Name = "Harrier GV-s A2 (grenade launcher)" },
             new FieldVehicle { VehId = VehHarrierGvsA2, TileX = 730,  TileY = 15,  Name = "Harrier GV-s A2 (grenade launcher)" },
             // (2026-11-28 owner) the Atlas at 767,144 is gone: the map already has Atlas spawns at 717,138 and in I9
+            // (2026-11-30, owner: "spawn the apc in these locations ... and then spawn the slick at these locations ... and remove
+            // all the k6 vehicles") parked Civilian APCs and Slicks for players (the K6 test row is gone)
+            new FieldVehicle { VehId = 810, TileX = 417, TileY = 405, Name = "Civilian APC" },
+            new FieldVehicle { VehId = 810, TileX = 991, TileY = 218, Name = "Civilian APC" },
+            new FieldVehicle { VehId = 810, TileX = 826, TileY = 632, Name = "Civilian APC" },
+            new FieldVehicle { VehId = 809, TileX = 869, TileY = 430, Name = "Slick" },
+            new FieldVehicle { VehId = 809, TileX = 645, TileY = 688, Name = "Slick" },
+            new FieldVehicle { VehId = 809, TileX = 1295, TileY = 517, Name = "Slick" },
         };
 
         /// <summary>(2026-11-27, owner: "spawn dart bikes, 6 of them ... side by side ... stack them to the east from that") each row

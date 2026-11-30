@@ -55,11 +55,14 @@ namespace InfServer.Game
         readonly Dictionary<Player, BotNamelistJoinStream> _botNamelistJoinStreams =
             new Dictionary<Player, BotNamelistJoinStream>();
         /// <summary>How many soft-mimic Enter+Vehicles to send per poll batch on join.</summary>
-        const int BotNamelistJoinBatchSize = 6;
+        /// (2026-11-30, owner: "make sure players arent crashing on downloading stage when rentering zone ... perhaps a slower
+        /// load of bots from the 60 we have") gentler join: 4 bots every 100 ms (was 6 every 40 ms), starting 1 s after the
+        /// client is in game (was 200 ms) - ~220 bots take ~5.5 s instead of ~1.5 s.
+        const int BotNamelistJoinBatchSize = 4;
         /// <summary>Ms between join batches.</summary>
-        const int BotNamelistJoinBatchIntervalMs = 40;
+        const int BotNamelistJoinBatchIntervalMs = 100;
         /// <summary>Ms after SC_EnterArena before the first join batch.</summary>
-        const int BotNamelistJoinStartDeferMs = 200;
+        const int BotNamelistJoinStartDeferMs = 1000;
 
         /// <summary>Active bots in this arena (for server modules).</summary>
         public IEnumerable<Bot> ActiveBots => _bots;
@@ -892,7 +895,7 @@ namespace InfServer.Game
         /// (-1 = all). With ~224 bots the whole roster in that burst crashed the second player to join (the client
         /// lost its connection mid-download); the rest come with the post-EnterArena join stream (Enter + hull in
         /// small batches, QueueBotNamelistJoinStream). Mods can change it live (Eol: *joinroster N).</summary>
-        public static int BotRosterBeforeIngameMax = 60;
+        public static int BotRosterBeforeIngameMax = 20;   // (2026-11-30: 60 -> 20, the re-entry crash on "downloading")
 
         public void SendBotRosterBeforeIngame(Player player)
         {
