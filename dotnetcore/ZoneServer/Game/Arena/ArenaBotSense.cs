@@ -21,7 +21,15 @@ namespace InfServer.Game
             public double Vx, Vy;   // world px per 10 ms tick
             public int Born, Until;
             public double Reach;    // body this close to the shot's line is hit (blast + body)
+            public bool FromPlayer; // (2026-12-01) fired by a player (bot shots at bots are settled the moment they're fired)
+            public bool Explosive;  // (2026-12-01) a grenade / rocket / RR - something a repulsor field is worth popping for
         }
+
+        /// <summary>(2026-12-01) Track shots in flight even when bot dodging is off (the gametype's repulsor reflex needs them).</summary>
+        public static bool TrackShotsAlways;
+        /// <summary>(2026-12-01) A shot counts as explosive (repulsor-worthy) from this much explosive damage at its centre (item units).</summary>
+        public static int RepulsorWorthyExplosive = 20000;
+        readonly Dictionary<int, bool> _shotExplosiveByItem = new Dictionary<int, bool>();
 
         const int MaxTrackedShots = 160;
         const double InboundRangeRaw = 520.0;
@@ -40,7 +48,7 @@ namespace InfServer.Game
             try { GunfireNoise?.Invoke(team, owner, x, y); }
             catch { /* script hook must never break routing */ }
 
-            if (!BotFeatures.Dodge || itemId <= 0 || _bots.Count == 0)
+            if ((!BotFeatures.Dodge && !TrackShotsAlways) || itemId <= 0 || _bots.Count == 0)
                 return;
 
             ItemInfo it = _server?._assets?.getItemByID(itemId);
@@ -54,6 +62,7 @@ namespace InfServer.Game
                 return;
 
             double reach;
+            bool explosive;
             lock (_shotReachByItem)
             {
                 if (!_shotReachByItem.TryGetValue(p.id, out reach))
@@ -62,6 +71,11 @@ namespace InfServer.Game
                     try { blast = Helpers.getMaxBlastRadius(p); } catch (Exception) { }
                     reach = blast + 14.0;
                     _shotReachByItem[p.id] = reach;
+                }
+                if (!_shotExplosiveByItem.TryGetValue(p.id, out explosive))
+                {
+                    explosive = p.explosiveDamageRadius > 0 && Math.Max(p.explosiveDamageInner, p.explosiveDamageOuter) >= RepulsorWorthyExplosive;
+                    _shotExplosiveByItem[p.id] = explosive;
                 }
             }
 
@@ -79,6 +93,8 @@ namespace InfServer.Game
                 Born = now,
                 Until = now + (int)Math.Min(1500.0, Math.Max(150.0, Math.Abs(p.aliveTime) * 10.0)),
                 Reach = reach + (multi ? 12.0 : 0.0),
+                FromPlayer = owner is Player,
+                Explosive = explosive,
             };
 
             lock (_trackedShots)
@@ -132,6 +148,47 @@ namespace InfServer.Game
                 n++;
             }
             return n;
+        }
+
+        /// <summary>
+        /// (2026-12-01) An enemy PLAYER's explosive shot (grenade, rocket, RR...) on course to hit this bot: it passes within its
+        /// blast + the bot's body, still alive, arriving within <paramref name="maxEtaMs"/>. <paramref name="etaMs"/> = soonest.
+        /// </summary>
+        public bool IncomingExplosive(Bot bot, int now, int maxEtaMs, out int etaMs)
+        {
+            etaMs = int.MaxValue;
+            if (bot?._state == null || _trackedShots.Count == 0)
+                return false;
+            double bx = bot._state.positionX, by = bot._state.positionY / 0.7;
+            double body = bot._type != null ? Math.Max(8, (int)bot._type.TriggerRadius) : 16;
+            bool found = false;
+            lock (_trackedShots)
+            {
+                foreach (TrackedShot s in _trackedShots)
+                {
+                    if (!s.Explosive || !s.FromPlayer || now - s.Until > 0 || ReferenceEquals(s.Owner, bot))
+                        continue;
+                    if (s.Team != null && s.Team == bot._team)
+                        continue;
+                    double t0 = (now - s.Born) / 10.0;
+                    double sx = s.X + s.Vx * t0 - bx, sy = s.Y + s.Vy * t0 - by;
+                    double v2 = s.Vx * s.Vx + s.Vy * s.Vy;
+                    if (v2 <= 0)
+                        continue;
+                    double t = -(sx * s.Vx + sy * s.Vy) / v2;          // ticks to the closest point
+                    if (t < 0)
+                        continue;                                       // already going away
+                    int eta = (int)(t * 10);
+                    if (eta > maxEtaMs || s.Until - now < eta)
+                        continue;                                       // too far off, or it bursts before it gets here
+                    double cx = sx + s.Vx * t, cy = sy + s.Vy * t;
+                    if (cx * cx + cy * cy > (s.Reach + body) * (s.Reach + body))
+                        continue;                                       // it will miss
+                    if (eta < etaMs) etaMs = eta;
+                    found = true;
+                }
+            }
+            return found;
         }
 
         readonly HashSet<ushort> _fastRoutedBots = new HashSet<ushort>();

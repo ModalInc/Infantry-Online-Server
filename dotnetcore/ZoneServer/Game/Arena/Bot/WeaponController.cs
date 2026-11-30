@@ -267,6 +267,13 @@ namespace InfServer.Bots
 				_reloadTimePartial = _reloadTimeAsyncPartial;
 			if (_fireDelayOther <= 0)
 				_fireDelayOther = _fireDelay;
+			// (2026-12-01, owner: "sometimes two bullets at once like the electro stunner ... they need to respect the laws of the
+			// guns") a player can't fire faster than the gun's charge-up (prefire, every shot) - the Electro Stunner has fireDelay 0,
+			// 2 shots a clip and a 0.55 s charge-up, so bots fired both shots in the same instant. The gap between two shots is
+			// now the fire delay or the charge-up, whichever is longer, and never under MinShotGapMs.
+			int itemPrefireMs = _primaryItem is ItemInfo.Projectile pp ? pp.prefireDelay * 10
+				: _primaryItem is ItemInfo.MultiUse pm ? pm.prefireDelay * 10 : 0;
+			_fireDelay = Math.Max(_fireDelay, Math.Max(MinShotGapMs, itemPrefireMs));
 
 			int now = Environment.TickCount;
 			_tickReloadDone = 0;
@@ -275,6 +282,9 @@ namespace InfServer.Bots
 			bEquipped = (_primaryProjectile != null);
 			return bEquipped;
 		}
+
+		/// <summary>(2026-12-01) The shortest gap between two shots of one gun (no two bullets in the same instant).</summary>
+		public static int MinShotGapMs = 100;
 
 		/// <summary>False = weapon switches add no fireDelayOther pause (bots keep firing through swaps).</summary>
 		public static bool ApplySwitchDelay = false;

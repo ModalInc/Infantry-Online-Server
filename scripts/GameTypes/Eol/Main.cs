@@ -780,6 +780,7 @@ namespace InfServer.Script.GameType_Eol
                 Vehicle.ExplosionDiagIds.Add(1434);
                 ScriptArena.StunDebugLog = true;
             }
+            Arena.TrackShotsAlways = true;   // (2026-12-01) shots in flight are tracked for the bots' repulsor reflex
             // (2026-11-15) Eol never resets when it empties: the public arena stays open with every structure where
             // it was (this arena only - private arenas still close when their last player leaves). Bots are only
             // there while somebody is (see PollEmptyArena).
@@ -2113,6 +2114,7 @@ namespace InfServer.Script.GameType_Eol
             WireTacticsHooks();     // per-player adaptive skill (Script_Eol.Tactics.cs)
             PollMedics(now);        // squad medics heal bots and players
             PollBotMedikits(now);   // (2026-11-17) bots patch each other up with medikits
+            PollBotRepulsors(now);  // (2026-12-01) one repulsor coil a life, popped at an incoming grenade / rocket / RR
             PollEngineerCharge(now); // squad Chief Engineers charge low-energy team mates (Script_Eol.EngineerOrders.cs)
             PollPackJumps(now);      // pack bots jump walls / jump away when hurt (Script_Eol.PackJumps.cs)
             PollMissingFlags(now);
@@ -6803,6 +6805,7 @@ namespace InfServer.Script.GameType_Eol
                 OnBotDiedBounty(dead, killerBot);          // (2026-11-17) bot bounty: passed on to a killer bot, then gone (the rider keeps it)
             }
             ResetBotMedikits(dead);                    // (fresh medikits next life)
+            ResetBotRepulsor(dead);                    // (2026-12-01: and a fresh repulsor coil)
 
             if (killerBot != null && !vehicleLost)
             {

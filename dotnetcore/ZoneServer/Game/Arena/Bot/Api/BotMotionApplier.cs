@@ -318,7 +318,8 @@ namespace InfServer.Bots
                 return false;
             // One trigger, like a player (local 2026-11-14): after firing one weapon, a different one (grenade,
             // opener, the other gun) waits that weapon's fireDelayOther - never two weapons at once.
-            if (!bot.CanFireWeaponNow(weapon))
+            // (2026-12-01) and one gun in hand: a different gun only once the one in hand is done (Bot.TakeTrigger)
+            if (!bot.TakeTrigger(weapon))
                 return false;
 
             // Splash weapons: never point blank; and nobody fires beyond the gun's reach (safety net for every
