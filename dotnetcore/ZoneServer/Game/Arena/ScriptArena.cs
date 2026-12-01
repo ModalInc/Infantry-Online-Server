@@ -2449,6 +2449,9 @@ namespace InfServer.Game
 
         /// <summary>(2026-11-23) Computer vehicle ids of which a TEAM may have only one in total (Eol: Flak OR AT).</summary>
         public static HashSet<int> OnePerTeamComputerGroup = new HashSet<int>();
+        /// <summary>(2026-12-01, owner: "1 maser OR 1 heal OR 1 recharge ... put it back in") more "only one of these per
+        /// team" groups, each on its own (e.g. Maser / Heal / Recharge). Counted on the team only, never per player.</summary>
+        public static List<HashSet<int>> MoreOnePerTeamComputerGroups = new List<HashSet<int>>();
 
         /// <summary>(2026-11-23) Computer vehicle id -> computer ids the team must have one of (live) to build it
         /// (Eol: Flak / AT need an FCU).</summary>
@@ -2480,6 +2483,24 @@ namespace InfServer.Game
                 foreach (Vehicle v in Vehicles)
                     if (v is Computer && !v.IsDead && v._type != null && v._team == team && OnePerTeamComputerGroup.Contains(v._type.Id))
                         return "your team already has a " + v._type.Name + " - only one of these per team";
+            if (MoreOnePerTeamComputerGroups != null)
+                foreach (HashSet<int> g in MoreOnePerTeamComputerGroups)
+                {
+                    if (g == null || !g.Contains(vehicleId))
+                        continue;
+                    foreach (Vehicle v in Vehicles)
+                        if (v is Computer && !v.IsDead && v._type != null && v._team == team && g.Contains(v._type.Id))
+                        {
+                            List<string> names = new List<string>();
+                            foreach (int id in g)
+                            {
+                                VehInfo vi = _server._assets.getVehicleByID(id);
+                                if (vi != null) names.Add(vi.Name.Replace("Auto Turret - ", ""));
+                            }
+                            return "your team already has a " + v._type.Name.Replace("Auto Turret - ", "") + " - only one of "
+                                + String.Join(" / ", names) + " per team";
+                        }
+                }
             return null;
         }
 

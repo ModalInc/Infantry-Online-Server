@@ -805,12 +805,17 @@ namespace InfServer.Script.GameType_Eol
             // (2026-11-23, owner: "autogun AT and Flak - need FCU 1 of ea per team ... on TOP of the current turret limit.
             // they can only choose either AT or FLAK") one of Flak 412 / AT 413 per team, and the team needs a live FCU
             ScriptArena.OnePerTeamComputerGroup = new HashSet<int> { 412, 413 };
+            // (2026-12-01, owner: "put it back in") ONE of Maser 823 / Heal 822 / Recharge 830 per TEAM (was per player
+            // until 2026-11-29, which blocked players who changed teams)
+            ScriptArena.MoreOnePerTeamComputerGroups = new List<HashSet<int>> { new HashSet<int> { 823, 822, 830 } };
             HashSet<int> fcus = new HashSet<int> { 448, 420, 428 };   // FCU, FCU - Light Duty, FCU - Medium Duty
             ScriptArena.ComputerNeedsTeamComputer = new Dictionary<int, HashSet<int>> { { 412, fcus }, { 413, fcus } };
             // (2026-11-23, owner: on a turret limit, say what they CAN build) shown after every refused build
             ScriptArena.ComputerLimitHelp = new string[]
             {
-                "&Turret limits are per team (10 turrets in all): 4 MG, 4 Plasma, 4 Rocket AP, 4 Maser, 2 Heal, 2 Recharge, 1 Sentry, 1 HQ.",
+                // (2026-12-01, owner: "only 2 mg, 2 plasma, 1 rocket ap, 1 maser, 1 heal etc like we did before") the .veh team limits
+                "&Turret limits per team (10 in all): 2 MG, 2 Plasma, 1 Rocket, 1 Rocket AP, 1 Sentry, 1 HQ.",
+                "&Plus ONE of Maser, Heal or Recharge per team (only one of the three).",
                 "&Each team: ONE Flak or ONE AT turret (needs an FCU), on top of the 10-turret team cap.",
                 "&Structures, 1 each: FCU, Factory, Field Converter, TerraFormer Titanium, TerraFormer Tsolvy.",
                 "&Walls, each team: 30 Tier 1, 30 Tier 2, 30 Tier 3.",
