@@ -111,8 +111,8 @@ namespace InfServer.Script.GameType_Eol
 
             // (2026-11-16) in the dropship, then through the portal (Script_Eol.Deploy.cs); if the dropship has no
             // room: beside the squad if it's out of combat and away from players, otherwise somewhere quiet
-            if (DropshipBusy)
-                return;   // (2026-11-16e) a few walking through already - wait a moment
+            if (DropshipBusy && !TeamHasAnyLiveHq(team))
+                return;   // (2026-11-16e) a few walking through already - wait a moment (a team with an HQ spawns there instead)
             bool viaDropship;
             Helpers.ObjectState at = SquadSpawnPoint(() =>
             {
@@ -125,7 +125,7 @@ namespace InfServer.Script.GameType_Eol
                         f = null;
                 }
                 return f ?? PickEliteSpawnPoint();
-            }, out viaDropship);
+            }, out viaDropship, team);
             if (at == null)
                 return;
 

@@ -209,8 +209,16 @@ namespace InfServer.Script.GameType_Eol
         }
 
         /// <summary>Spawn point for a squad bot: the dropship (it then walks to the portal), else <paramref name="field"/>.</summary>
-        Helpers.ObjectState SquadSpawnPoint(Func<Helpers.ObjectState> field, out bool viaDropship)
+        Helpers.ObjectState SquadSpawnPoint(Func<Helpers.ObjectState> field, out bool viaDropship, Team team = null)
         {
+            // (2026-12-01, owner: "if there is a HQ in the team ... by default if the HQ is up, they spawn there") new squad
+            // members start round the team's live HQ too
+            Helpers.ObjectState atHq = team != null ? TryTeamHqRespawnSpot(team, null) : null;
+            if (atHq != null)
+            {
+                viaDropship = false;
+                return atHq;
+            }
             Helpers.ObjectState ds = PickDropshipSpawn();
             viaDropship = ds != null;
             return ds ?? field();
