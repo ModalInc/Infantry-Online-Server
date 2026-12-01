@@ -414,7 +414,7 @@ namespace InfServer.Script.GameType_Eol
             }
 
             // (2026-11-16) in the dropship, then through the portal (Script_Eol.Deploy.cs); fallback: the field
-            if (DropshipBusy)
+            if (DropshipBusy && !TeamHasAnyLiveHq(team))
                 return false;   // (2026-11-16e) a few walking through already - wait a moment (no crowd, no choppiness)
             bool viaDropship;
             Helpers.ObjectState at = SquadSpawnPoint(() =>
@@ -428,7 +428,7 @@ namespace InfServer.Script.GameType_Eol
                         f = null;
                 }
                 return f ?? PickEliteSpawnPoint();
-            }, out viaDropship);
+            }, out viaDropship, team);
             if (at == null)
                 return false;
 

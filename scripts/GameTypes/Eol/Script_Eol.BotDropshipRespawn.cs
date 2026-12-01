@@ -211,6 +211,51 @@ namespace InfServer.Script.GameType_Eol
         }
 
         /// <summary>
+        /// (2026-12-01) Open ground round the team's live HQ (Primary HQ or a player-built HQ - the nearest one to where the
+        /// bot died when there are several), found the same way as the HQ recall: a ring outside the building, nearer spots
+        /// first, no wall on or next to the spot. Null when the team has no HQ (or no free ground round it).
+        /// </summary>
+        bool TeamHasAnyLiveHq(Team team)
+        {
+            if (team == null || _arena == null)
+                return false;
+            foreach (Vehicle v in _arena.Vehicles)
+                if (IsAnyHqVeh(v) && !v.IsDead && !v.bCondemned && v._team == team && !IsVehicleDespawnQueued(v))
+                    return true;
+            return false;
+        }
+
+        Helpers.ObjectState TryTeamHqRespawnSpot(Team team, Helpers.ObjectState near)
+        {
+            if (team == null || _arena == null)
+                return null;
+            Vehicle hq = null;
+            double best = double.MaxValue;
+            foreach (Vehicle v in _arena.Vehicles)
+            {
+                if (!IsAnyHqVeh(v) || v.IsDead || v.bCondemned || v._state == null || v._team != team || IsVehicleDespawnQueued(v))
+                    continue;
+                double d = near != null ? Helpers.distanceTo(v._state, near) : 0;
+                if (d < best) { best = d; hq = v; }
+            }
+            if (hq == null)
+                return null;
+            if (_rand == null)
+                _rand = new Random(Environment.TickCount);
+            short hx = hq._state.positionX, hy = hq._state.positionY;
+            for (int ring = 80; ring <= 320; ring += 40)
+                for (int attempt = 0; attempt < 16; attempt++)
+                {
+                    double a = _rand.NextDouble() * Math.PI * 2;
+                    int x = hx + (int)(Math.Cos(a) * ring), y = hy + (int)(Math.Sin(a) * ring);
+                    if (x < 32 || y < 32 || !HqLandingClear(x, y))
+                        continue;
+                    return new Helpers.ObjectState { positionX = (short)x, positionY = (short)y };
+                }
+            return null;
+        }
+
+        /// <summary>
         /// Spawn near the bot's live anchor: defense captain / HQ, raid spaceship / PDB, or alien crash ship.
         /// </summary>
         Helpers.ObjectState TryFindAnchorRespawnPoint(Bots.Bot bot)
@@ -234,7 +279,15 @@ namespace InfServer.Script.GameType_Eol
             // (2026-11-16d) squads and pirate raiders revive in the dropship (then walk out through the portal);
             // the Alien Swarm in its bug cave
             if ((bot is RoamingAttacker || bot is RoamingCaptain) && (IsRoamingSquadTeam(bot._team) || IsRoamBotTeam(bot._team)))
+            {
+                // (2026-12-01, owner: "if there is a HQ in the team, i want all the bots to respawn there by default ...
+                // players can still @ home or @ nme to make them teleport to them ... this will help basing") a team with a
+                // live HQ gets its bots back round that HQ; no HQ = the dropship as before
+                Helpers.ObjectState atHq = TryTeamHqRespawnSpot(bot._team, bot._state);
+                if (atHq != null)
+                    return atHq;
                 return PickDropshipSpawn() ?? PickEliteSpawnPoint();
+            }
             if (bot is AlienHorde && UseSwarmOf(bot._team))
                 return _sw.Pirate ? (PickDropshipSpawn() ?? FreeSwarmPostSpot(bot)) : PickSwarmCaveSpot();   // (2026-11-26: Pirate Raiders: the dropship)
 
