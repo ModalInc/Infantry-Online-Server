@@ -37,6 +37,183 @@ namespace InfServer.Script.GameType_Eol
             public short X, Y;
             public int Started, ArrivedAt;
             public Vehicle Target;   // a dismantle job: the turret / HQ to take down (null = a build)
+            public bool Repair;      // (2026-12-01) a repair job: Target is the vehicle / turret to fix
+            public int LastPulse;
+        }
+
+        // ---------- "repair" (2026-12-01, owner: "if you are in a vehicle or something or close to a turret, and you
+        // type "repair" the engy will repair whats near you. i.e if its a harrier, if its a slick, if its a turret etc.") ----------
+        const int OrderRepair = 300;
+        const int RepairOrderRadius = 250;        // a turret / parked vehicle this close to the player
+        const int RepairOrderCooldownMs = 10000;  // one repair order every 10 s per player
+        const int RepairJobPulseMs = 1500;        // a quarter of its health every 1.5 s
+        const int RepairJobMaxMs = 30000;         // at most 30 s of work on one job
+        const int RepairFollowSlack = 70;         // a vehicle that drives this far off is followed again
+        const int ItmBotEngyRepair = 203;         // the zone's "Bot Engy Repair Item" - a driven vehicle is fixed by its client
+        readonly Dictionary<InfServer.Game.Player, int> _repairNext = new Dictionary<InfServer.Game.Player, int>();
+
+        static bool IsRepairOrder(string t)
+        {
+            return t == "repair" || t == "repair this" || t == "repair it" || t == "repair me" || t == "repair pls" || t == "repair plz"
+                || t == "fix" || t == "fix it" || t == "fix this" || t == "fix me" || t == "fix pls";
+        }
+
+        /// <summary>A vehicle's health and full bar (a driven vehicle's health is its driver's).</summary>
+        static int HealthOf(Vehicle v)
+        {
+            return v._inhabitant != null && v._inhabitant._state != null ? v._inhabitant._state.health : v._state.health;
+        }
+
+        /// <summary>What "repair" means for this player: the vehicle they're in, else the most damaged team turret /
+        /// structure / unmanned vehicle within reach (closest first). Null = nothing there.</summary>
+        Vehicle RepairTargetFor(InfServer.Game.Player player, out bool inOwnVehicle)
+        {
+            inOwnVehicle = false;
+            Vehicle mine = player._occupiedVehicle;
+            if (mine != null && !mine.IsDead && mine._type != null && mine._type.Hitpoints > 0)
+            {
+                inOwnVehicle = true;
+                return mine;
+            }
+            Vehicle best = null;
+            double bestD = double.MaxValue;
+            foreach (Vehicle v in _arena.getVehiclesInRange(player._state.positionX, player._state.positionY, RepairOrderRadius))
+            {
+                if (v == null || v.IsDead || v.bCondemned || v._type == null || v._type.Hitpoints <= 0 || v is Bot)
+                    continue;
+                if (v is Computer)
+                {
+                    if (v._team != player._team || IsSwarmNest(v))
+                        continue;
+                }
+                else if (v._inhabitant != null && v._inhabitant._team != player._team)
+                    continue;   // (an enemy's ride)
+                if (HealthOf(v) >= v._type.Hitpoints)
+                    continue;
+                double d = Helpers.distanceTo(v._state, player._state);
+                if (d < bestD) { bestD = d; best = v; }
+            }
+            return best;
+        }
+
+        static string VehicleTitle(Vehicle v)
+        {
+            string n = v._type != null ? v._type.Name : "it";
+            return n.StartsWith("Auto Turret - ") ? n.Substring(14) + " turret" : n;
+        }
+
+        void HandleRepairOrder(InfServer.Game.Player player)
+        {
+            int now = Environment.TickCount, next;
+            if (_repairNext.TryGetValue(player, out next) && now - next < 0)
+            {
+                player.sendMessage(-1, String.Format("Squad: wait {0} s.", (next - now + 999) / 1000));
+                return;
+            }
+            bool inOwn;
+            Vehicle target = RepairTargetFor(player, out inOwn);
+            if (target == null)
+            {
+                player.sendMessage(-1, "Squad: nothing near you needs repairing - get in the vehicle or stand next to the turret.");
+                return;
+            }
+            if (HealthOf(target) >= target._type.Hitpoints)
+            {
+                player.sendMessage(-1, String.Format("Squad: your {0} is already at full health.", VehicleTitle(target)));
+                return;
+            }
+            foreach (BuildJob j in _buildJobs.Values)
+                if (j.Repair && j.Target == target)
+                {
+                    player.sendMessage(-1, "Squad: the engineer is already on it.");
+                    return;
+                }
+            Bot eng = null;
+            foreach (RoamingAttacker b in EliteSquadMembers(player._team))
+                if (IsChiefEngineerBot(b) && !b.IsDead && !b.bCondemned && !_buildJobs.ContainsKey(b))
+                {
+                    if (eng == null || Helpers.distanceTo(b._state, target._state) < Helpers.distanceTo(eng._state, target._state))
+                        eng = b;
+                }
+            if (eng == null)
+            {
+                player.sendMessage(-1, "Squad: no engineer free right now.");
+                return;
+            }
+            _buildJobs[eng] = new BuildJob { Player = player, Team = player._team, Kind = -1, X = target._state.positionX, Y = target._state.positionY,
+                Started = now, Target = target, Repair = true };
+            _repairNext[player] = now + RepairOrderCooldownMs;
+            player.sendMessage(0, String.Format("&Squad: {0} is coming to repair your {1}{2}.", InfServer.Game.Modules.BotNameModule.GetDisplayName(eng),
+                VehicleTitle(target), inOwn ? " - hold still" : ""));
+            SquadSay(eng, Pick3("on my way to fix it", "coming, hold still", "repairs coming"));
+        }
+
+        /// <summary>A repair job: run to the vehicle / turret (following it if it moves), then a quarter of its health
+        /// every 1.5 s until it's full. A driven vehicle gets the repair item from its driver's client.</summary>
+        bool PollRepairJob(RoamingAttacker b, BuildJob job, int now)
+        {
+            InfServer.Game.Player p = job.Player;
+            Vehicle t = job.Target;
+            int max = t._type.Hitpoints;
+            if (HealthOf(t) >= max)
+            {
+                _buildJobs.Remove(b);
+                p.sendMessage(0, String.Format("&Squad: your {0} is repaired.", VehicleTitle(t)));
+                SquadSay(b, Pick3("all fixed", "good as new", "repaired"));
+                return false;
+            }
+            if (job.ArrivedAt != 0 && now - job.ArrivedAt > RepairJobMaxMs)
+            {
+                _buildJobs.Remove(b);
+                p.sendMessage(-1, "Squad: that's as much as the engineer can do for now.");
+                return false;
+            }
+            job.X = t._state.positionX;
+            job.Y = t._state.positionY;
+            Helpers.ObjectState spot = new Helpers.ObjectState { positionX = job.X, positionY = job.Y };
+            double dist = Helpers.distanceTo(b._state, spot);
+            if (job.ArrivedAt != 0 && dist > EngineerRepairReach + RepairFollowSlack)
+                job.ArrivedAt = 0;   // it drove off: go after it
+            if (job.ArrivedAt == 0)
+            {
+                if (dist > EngineerRepairReach)
+                {
+                    if (dist < 260 && WideLineClear(b._state.positionX, b._state.positionY, job.X, job.Y))
+                        SteerStraight(b, job.X, job.Y);
+                    else
+                        b.ApplyNavigationApproach(spot, EolHqPatrol.MakeLineClearPendingSeek(b, () => new Helpers.ObjectState { positionX = t._state.positionX, positionY = t._state.positionY }), new BotNavigateOptions
+                        {
+                            RequeueMinMs = 900,
+                            PathStartIndex = 0,
+                            Priority = PathPriority.Combat,
+                        });
+                    return true;
+                }
+                job.ArrivedAt = NonZeroTick(now);
+                try { b.Navigation?.Clear(); } catch { }
+            }
+            b.HoldPosition();
+            EngineerToolFx(b, t, now);   // (the wrench on it)
+            if (job.LastPulse != 0 && now - job.LastPulse < RepairJobPulseMs)
+                return true;
+            job.LastPulse = NonZeroTick(now);
+            if (t._inhabitant != null)
+            {   // a driven vehicle: its health is the driver's client's - it applies the repair item like any repair kit
+                ItemInfo.RepairItem kit = _arena._server._assets.getItemByID(ItmBotEngyRepair) as ItemInfo.RepairItem;
+                if (kit != null)
+                    t.heal(p, kit);
+            }
+            else
+            {
+                t._state.health = (short)Math.Min(max, t._state.health + Math.Max(5, max / 4));
+                Computer c = t as Computer;
+                if (c != null)
+                {
+                    c._sendUpdate = true;
+                    Helpers.Update_RouteComputerHealth(c);   // (everyone near sees the bar go up)
+                }
+            }
+            return true;
         }
 
         /// <summary>A dismantle order: the nearest team computer of that kind to the player, taken down by the engineer.</summary>
@@ -115,6 +292,8 @@ namespace InfServer.Script.GameType_Eol
         /// <summary>"mg here" ... "hq here" -> OrderBuildBase + kind; "remove mg" ... -> OrderRemoveBase + kind; else 0.</summary>
         static int ParseBuildOrder(string t)
         {
+            if (IsRepairOrder(t))
+                return OrderRepair;   // (2026-12-01) "repair": the engineer fixes what's near you
             if (t.StartsWith("remove ") || t.StartsWith("dismantle "))
             {
                 int k = KindOfWord(t.Substring(t.IndexOf(' ') + 1));
@@ -454,12 +633,14 @@ namespace InfServer.Script.GameType_Eol
                 p.sendMessage(-1, "Squad: the engineer couldn't get there - the order is off.");
                 return false;
             }
-            if (job.Target != null && (job.Target.IsDead || job.Target.bCondemned || job.Target._team != job.Team))
+            if (job.Target != null && (job.Target.IsDead || job.Target.bCondemned || (!job.Repair && job.Target._team != job.Team)))
             {
                 _buildJobs.Remove(b);
                 p.sendMessage(-1, "Squad: it's already gone.");
                 return false;
             }
+            if (job.Repair)
+                return PollRepairJob(b, job, now);
             Helpers.ObjectState spot = new Helpers.ObjectState { positionX = job.X, positionY = job.Y };
             // (2026-11-17, owner: "he took his time going back and forth ... he should stand still and 3 seconds then
             // it builds") once there it stays there: arrival is latched, it holds still and works - no more re-pathing
