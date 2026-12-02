@@ -384,9 +384,10 @@ namespace InfServer.Script.GameType_Eol
                 player.sendMessage(-1, "Squad: you're inside a teleport disruptor - we can't summon you.");
                 return;
             }
-            if (CarriesNoSummonFlag(player))
-            {   // (2026-11-26) a flag goes nowhere except by HQ recall
-                player.sendMessage(-1, "Squad: you can't be summoned while you carry a flag.");
+            string noSummon = NoSummonReason(player);
+            if (noSummon != null)
+            {   // (2026-11-26) a flag goes nowhere except by HQ recall; (2026-12-02) nor does a Dart Bike / Harrier / Slick / Atlas rider
+                player.sendMessage(-1, "Squad: you can't be summoned while " + noSummon + ".");
                 return;
             }
             if (SummonTarget(team, order) == null)
@@ -461,9 +462,10 @@ namespace InfServer.Script.GameType_Eol
                 InfServer.Game.Player player = s.Player;
                 if (player == null || player.IsDead || player.IsSpectator || player._arena != _arena || !IsJoinableSquadTeam(player._team))
                     continue;
-                if (CarriesNoSummonFlag(player))
-                {   // (2026-11-18, owner) no teleporting away with the Citizens / Elite Unit / Mercenaries Standard
-                    player.sendMessage(-1, "Squad: you can't be summoned while you carry a flag.");
+                string noSummon = NoSummonReason(player);
+                if (noSummon != null)
+                {   // (2026-11-18, owner) no teleporting away with a flag; (2026-12-02) nor out of one of those vehicles
+                    player.sendMessage(-1, "Squad: you can't be summoned while " + noSummon + ".");
                     _squadOrderNext.Remove(player);
                     _squadSummonMeNext.Remove(player);
                     continue;

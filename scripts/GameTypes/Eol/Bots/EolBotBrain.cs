@@ -1113,7 +1113,21 @@ namespace InfServer.Script.GameType_Eol
                     if (v is Computer && ReferenceEquals(v._state, targetState) && !v.IsDead && v._team != shooter._team)
                     { hitVeh = v; break; }
             }
-            if (hitVeh == null || hitVeh == shooter || hitVeh.IsDead || hitVeh._team == shooter._team)
+            Team hitTeam = hitVeh != null ? hitVeh._team : null;
+            if (hitVeh == null && shooter._arena != null)
+            {   // (2026-12-02) a player in the gunner seat of a vehicle nobody drives (Harrier, Slick): no client counts
+                // damage on that vehicle, so the bot's shot lands on it here (Vehicle.CrewTeamWithoutDriver)
+                foreach (InfServer.Game.Player p in shooter._arena.PlayersIngame)
+                {
+                    if (p == null || !ReferenceEquals(p._state, targetState))
+                        continue;
+                    Vehicle hull = p._occupiedVehicle != null ? p._occupiedVehicle._parent : null;
+                    Team crew = hull != null ? hull.CrewTeamWithoutDriver() : null;
+                    if (crew != null) { hitVeh = hull; hitTeam = crew; }
+                    break;
+                }
+            }
+            if (hitVeh == null || hitVeh == shooter || hitVeh.IsDead || hitTeam == shooter._team)
                 return;
             if (victim != null && victim.bCondemned)
                 return;
@@ -1147,7 +1161,7 @@ namespace InfServer.Script.GameType_Eol
             {
                 _tickHitLog = now;
                 Log.write(TLog.Normal, "[bot brain] bot-vs-bot: {0} hits from {1} shots so far (e.g. {2} hit {3}, now {4} hp)",
-                    _hitsLanded, _shotsAtBots, shooter._id, victim._id, victim._state.health);
+                    _hitsLanded, _shotsAtBots, shooter._id, hitVeh._id, hitVeh._state.health);
             }
         }
 

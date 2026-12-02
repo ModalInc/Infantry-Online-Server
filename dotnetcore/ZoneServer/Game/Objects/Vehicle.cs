@@ -448,7 +448,35 @@ namespace InfServer.Game
         /// Handles damage from explosions triggered nearby
         /// </summary>		
         public virtual void applyExplosion(Player attacker, int dmgX, int dmgY, ItemInfo.Projectile wep)
-        { }
+        {
+            // (2026-12-02, Eol owner: a driver who moves to the gunner seat of a Harrier / Slick "becomes basically
+            // invincible") a player's vehicle only takes damage on its driver's client, and the gunner seat itself
+            // can't be hit - with nobody driving, nothing ever damaged it. Now the server does, until a driver is back.
+            Team crew = CrewTeamWithoutDriver();
+            if (crew == null || IsDead || wep == null)
+                return;
+            if (attacker != null)
+            {   // the vehicle has no team of its own: its gunners' team decides who can hurt it
+                bool sameTeam = attacker._team == crew;
+                if (wep.damageMode == 2 && sameTeam)
+                    return;
+                if ((wep.damageMode == 3 || wep.damageMode == 4) && !sameTeam)
+                    return;
+            }
+            applyExplosionDamage(false, attacker, dmgX, dmgY, wep);
+        }
+
+        /// <summary>(2026-12-02) A player vehicle (not a bot or turret) that nobody drives while someone sits in one of
+        /// its gunner seats: the gunner's team, else null. No client counts damage on it, so the server does.</summary>
+        public Team CrewTeamWithoutDriver()
+        {
+            if (_bBotVehicle || _parent != null || _inhabitant != null || _childs == null || this is Computer)
+                return null;
+            foreach (Vehicle child in _childs)
+                if (child._inhabitant != null && child._inhabitant._team != null)
+                    return child._inhabitant._team;
+            return null;
+        }
 
         /// <summary>
         /// Calculates how much damage the vehicle should receive from an explosion
