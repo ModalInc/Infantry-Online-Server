@@ -132,6 +132,7 @@ namespace InfServer.Script.GameType_Eol
                 foreach (int id in pool)
                     yield return id;
             yield return ItmKamenevAPmk2;
+            yield return ItmVlaw;   // (2026-12-02) the squads' VLAW carriers - checked by the class rule like the rest
         }
 
         /// <summary>May this class bot carry <paramref name="itemId"/>? (Not a class / unknown: yes.)</summary>
