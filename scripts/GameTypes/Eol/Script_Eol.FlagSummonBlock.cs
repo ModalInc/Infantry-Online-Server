@@ -35,6 +35,28 @@ namespace InfServer.Script.GameType_Eol
             return false;
         }
 
+        /// <summary>(2026-12-02, owner: "make sure you can't be summoned if you are in a dart bike, harrier, slick or atlas")
+        /// Dart Bike 132, Harrier GV-s 121 / A2 126, Slick 809, Atlas 122 - driving it or in any of its seats.</summary>
+        static readonly HashSet<int> NoSummonVehicleIds = new HashSet<int> { 132, 121, 126, 809, 122 };
+
+        /// <summary>In one of those vehicles right now (the driver seat, or a gunner / passenger seat on it)?</summary>
+        public static bool InNoSummonVehicle(InfServer.Game.Player p)
+        {
+            Vehicle v = p != null ? p._occupiedVehicle : null;
+            for (int i = 0; v != null && i < 4; i++, v = v._parent)
+                if (v._type != null && NoSummonVehicleIds.Contains(v._type.Id))
+                    return true;
+            return false;
+        }
+
+        /// <summary>Why this player can't be summoned right now (a flag, or one of those vehicles), else null.</summary>
+        public string NoSummonReason(InfServer.Game.Player p)
+        {
+            if (CarriesNoSummonFlag(p)) return "you carry a flag";
+            if (InNoSummonVehicle(p)) return "you're in a vehicle";
+            return null;
+        }
+
         void PollNoSummonFlags(int now)
         {
             if (_arena == null || now - _tickNoSummonFlags < 400)
@@ -46,12 +68,14 @@ namespace InfServer.Script.GameType_Eol
                 if (p == null || p._summonIgnore == null)
                     continue;
                 present.Add(p);
-                bool carrying = !p.IsSpectator && CarriesNoSummonFlag(p);
+                bool flag = !p.IsSpectator && CarriesNoSummonFlag(p);
+                bool carrying = flag || (!p.IsSpectator && InNoSummonVehicle(p));
                 if (carrying && !_noSummonAdded.Contains(p) && !p._summonIgnore.Contains("*"))
                 {
                     p._summonIgnore.Add("*");
                     _noSummonAdded.Add(p);
-                    p.sendMessage(0, "&You carry a flag - nobody can summon you, and only the HQ recall can teleport you.");
+                    if (flag)
+                        p.sendMessage(0, "&You carry a flag - nobody can summon you, and only the HQ recall can teleport you.");
                 }
                 else if (!carrying && _noSummonAdded.Contains(p))
                 {
