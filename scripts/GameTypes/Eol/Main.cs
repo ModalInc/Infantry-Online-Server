@@ -2114,7 +2114,8 @@ namespace InfServer.Script.GameType_Eol
             SafeRun("hq recall", () => PollHqRecalls(now));
             SafeRun("open world perf", () => PollOpenWorldPerf(now));
             SafeRun("field vehicles", () => PollFieldVehicles(now));   // (2026-11-27) parked Harriers / Atlas for players (Script_Eol.FieldVehicles.cs)   // (2026-11-27) server-eol\eol-perf.log every 30 s
-            SafeRun("breach doors", () => PollBreachDoors(now));   // (2026-11-26) breachable doors + "repair door" (Script_Eol.BreachDoors.cs)     // (2026-11-26) the HQ recall's 5 s stand-still charge (Script_Eol.HqTeleport.cs)
+            SafeRun("breach doors", () => PollBreachDoors(now));
+            SafeRun("vlaw rockets", () => EolBotBrain.PollRocketImpacts());   // (2026-12-02) bots' VLAW rockets land after their flight   // (2026-11-26) breachable doors + "repair door" (Script_Eol.BreachDoors.cs)     // (2026-11-26) the HQ recall's 5 s stand-still charge (Script_Eol.HqTeleport.cs)
             PollNoSpawnBuildings(now); // bots that come alive inside a no-spawn building go outside (Script_Eol.NoSpawnBuildings.cs)
             WireTacticsHooks();     // per-player adaptive skill (Script_Eol.Tactics.cs)
             PollMedics(now);        // squad medics heal bots and players
@@ -4915,6 +4916,15 @@ namespace InfServer.Script.GameType_Eol
                 return;
 
             int now = Environment.TickCount;
+            // (2026-12-02, owner: "show KOTH total number of people with crown left ... goes down as people lose their crowns")
+            // everyone sees how many still wear a crown - players and bots - next to their own crown time
+            int left = 0;
+            foreach (KeyValuePair<InfServer.Game.Player, PlayerCrownStatus> kv in _playerCrownStatus)
+                if (kv.Key != null && kv.Value != null && kv.Value.crown && kv.Key._arena == _arena)
+                    left++;
+            foreach (KeyValuePair<Bots.Bot, int> kv in _botCrownExpire)
+                if (kv.Key != null && !kv.Key.bCondemned && !kv.Key.IsDead && now - kv.Value <= 0)
+                    left++;
             foreach (KeyValuePair<InfServer.Game.Player, PlayerCrownStatus> kv in _playerCrownStatus)
             {
                 InfServer.Game.Player p = kv.Key;
@@ -4923,11 +4933,13 @@ namespace InfServer.Script.GameType_Eol
                 int sec = (kv.Value != null && kv.Value.crown)
                     ? Math.Max(0, (kv.Value.expireTime - now) / 1000)
                     : -1;
+                int key = sec * 1000 + Math.Min(left, 999);   // (resend when the time or the count changes)
                 int last;
-                if (_lastKothCrownTickerSec.TryGetValue(p, out last) && last == sec)
+                if (_lastKothCrownTickerSec.TryGetValue(p, out last) && last == key)
                     continue;
-                _lastKothCrownTickerSec[p] = sec;
-                SendPlayerTicker(p, KothCrownTimerTickerIdx, 1, sec >= 0 ? "Crown: " + sec : "");
+                _lastKothCrownTickerSec[p] = key;
+                string count = "Crowns left: " + left;
+                SendPlayerTicker(p, KothCrownTimerTickerIdx, 1, sec >= 0 ? "Crown: " + sec + "  |  " + count : count);
             }
         }
 

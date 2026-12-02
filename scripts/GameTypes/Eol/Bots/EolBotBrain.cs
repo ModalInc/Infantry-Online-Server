@@ -183,6 +183,9 @@ namespace InfServer.Script.GameType_Eol
             public WeaponController Opener, Grenade;
             public object OpenerTarget;
             public int OpenerShotsLeft, GrenadesLeft, NextGrenade;
+            // (2026-12-02) the squad's anti-vehicle launcher (VLAW): a few rockets a life, only at vehicles
+            public WeaponController AntiVehicle;
+            public int AntiVehicleLeft, NextAntiVehicle;
             // (2026-11-17) the third gun (melee / laser / sonic / shotgun) and its burst window
             public WeaponController Misc;
             public object DrainTarget; public int DrainUntil;   // (2026-11-18) the sidearm's energy-drain opener
@@ -364,6 +367,57 @@ namespace InfServer.Script.GameType_Eol
             m.Grenade = grenade;
             m.GrenadesLeft = grenade != null ? grenades : 0;
             m.OpenerTarget = null;
+        }
+
+        /// <summary>(2026-12-02, owner: "atleast 2 people on the team that carry vlaws - and they shoot those only if there is a
+        /// vehicle present ... not on foot players ... only 2 per person ... on death it resets the ammo") rockets per life.</summary>
+        public const int AntiVehicleShots = 2;
+
+        /// <summary>A vehicle is anything this heavy: packs / boards / Dart 90,000+, ExoSuit, Atlas, Harrier, Slick, tanks...
+        /// (soldiers on foot are 10,000, aliens 20,000).</summary>
+        const int AntiVehicleMinWeight = 90000;
+
+        /// <summary>Give a bot the anti-vehicle launcher with a full set of rockets.</summary>
+        public static void SetAntiVehicle(Bot b, WeaponController launcher)
+        {
+            if (b == null)
+                return;
+            Mind m = Get(b);
+            m.AntiVehicle = launcher;
+            m.AntiVehicleLeft = launcher != null ? AntiVehicleShots : 0;
+            m.NextAntiVehicle = 0;
+        }
+
+        public static bool HasAntiVehicle(Bot b)
+        {
+            return b != null && Get(b).AntiVehicle != null;
+        }
+
+        /// <summary>Back from the dead: the rockets are full again.</summary>
+        public static void RefillAntiVehicle(Bot b)
+        {
+            if (b == null)
+                return;
+            Mind m = Get(b);
+            if (m.AntiVehicle != null)
+                m.AntiVehicleLeft = AntiVehicleShots;
+        }
+
+        /// <summary>Is this target in (or on) a vehicle - not a soldier on foot?</summary>
+        static bool IsVehicleTarget(object target)
+        {
+            Player p = target as Player;
+            if (p != null)
+            {
+                Vehicle v = p._occupiedVehicle != null && p._occupiedVehicle != p._baseVehicle ? p._occupiedVehicle : null;
+                if (v == null)
+                    return false;
+                if (v._parent != null)
+                    v = v._parent;   // a gunner seat: the vehicle it's on
+                return v._type != null && v._type.Weight >= AntiVehicleMinWeight;
+            }
+            Bot b = target as Bot;
+            return b != null && b._type != null && b._type.Weight >= AntiVehicleMinWeight;
         }
 
         static int ClipOf(WeaponController w)
@@ -974,6 +1028,21 @@ namespace InfServer.Script.GameType_Eol
             Mind xm = Get(self);
             int xnow = Environment.TickCount;
 
+            // (2026-12-02) anti-vehicle rockets: only at a target in / on a vehicle, a couple of seconds apart, 2 a life
+            if (xm.AntiVehicle != null && xm.AntiVehicleLeft > 0 && xnow - xm.NextAntiVehicle >= 0 && IsVehicleTarget(target)
+                && xm.AntiVehicle.ableToFire() && self.CanFireWeaponNow(xm.AntiVehicle))
+            {
+                int vReach = BotWeaponUtil.GetCombatRangeRaw(xm.AntiVehicle.ItemID != 0 ? AssetManager.Manager?.getItemByID(xm.AntiVehicle.ItemID) : null);
+                if ((vReach <= 0 || dist <= BotCombat.MaxFireDistance(vReach, false))
+                    && BotCombat.TryAimAndFire(self, xm.AntiVehicle, dest, requireLineOfSight: true, freezeMs: 0))
+                {
+                    xm.AntiVehicleLeft--;
+                    xm.NextAntiVehicle = xnow + 2500 + xm.R.Next(2500);
+                    _fFired++;
+                    return;
+                }
+            }
+
             // grenade: mid range, clear (low-wall) line, on its own cooldown, a few per life
             if (xm.Grenade != null && xm.GrenadesLeft > 0 && xnow - xm.NextGrenade >= 0 && xm.Grenade.ableToFire())
             {
@@ -1022,7 +1091,7 @@ namespace InfServer.Script.GameType_Eol
             // misc / melee) that is waiting out the switch pause stays the choice until it has fired - the rotation changing its
             // mind meanwhile would only waste the pause (grenade and opener have their own paths above)
             WeaponController held = self.HeldWeapon;
-            if (self.HeldWeaponPending && held != null && !ReferenceEquals(held, gun) && !ReferenceEquals(held, xm.Grenade) && !ReferenceEquals(held, xm.Opener)
+            if (self.HeldWeaponPending && held != null && !ReferenceEquals(held, gun) && !ReferenceEquals(held, xm.Grenade) && !ReferenceEquals(held, xm.Opener) && !ReferenceEquals(held, xm.AntiVehicle)
                 && (ReferenceEquals(held, self._weaponClose) || ReferenceEquals(held, self._weaponFar) || ReferenceEquals(held, xm.Misc) || ReferenceEquals(held, xm.Melee))
                 && GunReaches(held, dist))
             {
@@ -1094,6 +1163,44 @@ namespace InfServer.Script.GameType_Eol
 
         static int _fFired, _fCooldown, _fNotAimed, _fOutOfReach, _fNoGun, _tickFireLog;
 
+        /// <summary>(2026-12-02) A bot's VLAW rocket in flight at a bot / turret / driverless vehicle.</summary>
+        class Rocket { public Vehicle Target; public Bot Shooter; public ItemInfo.Projectile Proj; public short X, Y; public int Due; }
+        static readonly List<Rocket> Rockets = new List<Rocket>();
+
+        /// <summary>(2026-12-02) Land the rockets whose flight is over: a normal blast where they were aimed (armour, walls,
+        /// the target's real distance from the burst). Called from the script's poll.</summary>
+        public static void PollRocketImpacts()
+        {
+            int now = Environment.TickCount;
+            List<Rocket> land = null;
+            lock (Rockets)
+            {
+                for (int i = Rockets.Count - 1; i >= 0; i--)
+                    if (now - Rockets[i].Due >= 0)
+                    {
+                        if (land == null) land = new List<Rocket>();
+                        land.Add(Rockets[i]);
+                        Rockets.RemoveAt(i);
+                    }
+            }
+            if (land == null)
+                return;
+            foreach (Rocket r in land)
+            {
+                Vehicle t = r.Target;
+                if (t == null || t.IsDead || t._state == null || (t is Bot tb && tb.bCondemned))
+                    continue;
+                if (t is Bot victim && r.Shooter != null)
+                {
+                    victim.NoteHurtBy(r.Shooter);
+                    r.Shooter._arena?.NoteBotDamagedByBot(victim, r.Shooter);
+                }
+                t.applyExplosionDamage(true, null, r.X, r.Y, r.Proj);
+                if (t is Computer turretHit)
+                    turretHit._sendUpdate = true;
+            }
+        }
+
         static readonly Random HitRng = new Random();
         static int _hitsLanded, _shotsAtBots, _tickHitLog;
 
@@ -1135,6 +1242,26 @@ namespace InfServer.Script.GameType_Eol
             int reach = BotWeaponUtil.GetCombatRangeRaw(gun.ItemID != 0 ? AssetManager.Manager?.getItemByID(gun.ItemID) : null);
             if (reach > 0 && dist > BotCombat.MaxFireDistance(reach, BotCombat.IsMeleeWeapon(gun)))
                 return;
+
+            // (2026-12-02, owner: "make sure the vlaw has to connect to do damage too ... and its normal damage") a VLAW is
+            // a real rocket: it lands where it was aimed after its flight time and does its normal blast damage through
+            // the target's armour - a target that has moved out of the blast by then takes nothing (PollRocketImpacts)
+            if (ReferenceEquals(gun, Get(shooter).AntiVehicle))
+            {
+                int flightMs = 300;
+                ItemInfo.Projectile rp = gun.Projectile;
+                if (reach > 0 && rp.aliveTime != 0)
+                    flightMs = (int)Math.Max(80, Math.Min(Math.Abs(rp.aliveTime) * 10, dist / reach * Math.Abs(rp.aliveTime) * 10));
+                lock (Rockets)
+                {   // aimed with lead (WeaponController leads moving targets): it lands where the target was heading
+                    int lx = targetState.positionX + (int)((long)targetState.velocityX * flightMs / 10000);
+                    int ly = targetState.positionY + (int)((long)targetState.velocityY * flightMs / 10000);
+                    Rockets.Add(new Rocket { Target = hitVeh, Shooter = shooter, Proj = rp,
+                        X = (short)Math.Max(0, Math.Min(short.MaxValue, lx)), Y = (short)Math.Max(0, Math.Min(short.MaxValue, ly)),
+                        Due = Environment.TickCount + flightMs });
+                }
+                return;
+            }
 
             _shotsAtBots++;
             double acc = 0.6;

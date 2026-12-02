@@ -81,6 +81,8 @@ namespace InfServer.Script.GameType_Eol
                     return PirateRaidHordeOperational;
                 // (2026-11-16d, owner: "no speccing - spawn, leave spawn, die, back to spawn") squad bots come back
                 // through the dropship - unless the squad has filled up with players meanwhile (that place is theirs)
+                if (IsPlayerSquadTeam(bot._team) && SquadHumans(bot._team) == 0)
+                    return false;   // (2026-12-02) a player's private team nobody is on any more: its bots don't come back
                 if (IsRoamingSquadTeam(bot._team))
                     return SquadStrength(bot._team, countPending: false) < SquadBotRoom(bot._team, SquadTargetSize(bot._team));
                 return false;
@@ -525,6 +527,7 @@ namespace InfServer.Script.GameType_Eol
             bot.assignDefaultState();
             bot._tickDead = 0;
             bot._itemUseID = 0;
+            EolBotBrain.RefillAntiVehicle(bot);   // (2026-12-02) the VLAW rockets are full again
 
             try
             {

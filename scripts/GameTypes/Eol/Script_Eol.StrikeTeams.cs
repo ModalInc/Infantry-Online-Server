@@ -109,9 +109,74 @@ namespace InfServer.Script.GameType_Eol
             return t;
         }
 
+        /// <summary>(2026-12-02) The VLAW (anti-vehicle rockets) and how many of a squad's bots carry one.</summary>
+        const int ItmVlaw = 1040;
+        const int SquadVlawCarriers = 2;
+
+        /// <summary>(2026-12-02, owner) a squad keeps 2 bots with the VLAW: a new bot takes it while fewer carry one
+        /// (alive or waiting on the dropship). 2 rockets each, fired only at vehicles (EolBotBrain), full again on respawn.</summary>
+        void GiveSquadVlawIfShort(Bots.Bot bot, Team team)
+        {
+            if (bot == null || team == null || _arena == null || !ClassMayCarry(bot, ItmVlaw))
+                return;
+            int carriers = 0;
+            foreach (Bots.Bot b in _arena.ActiveBots)
+                if (b != null && b != bot && b._team == team && !b.bCondemned && EolBotBrain.HasAntiVehicle(b))
+                    carriers++;
+            if (carriers >= SquadVlawCarriers)
+                return;
+            ItemInfo it = Itm(ItmVlaw);
+            if (it == null)
+                return;
+            WeaponController w = new WeaponController(bot._state, new WeaponController.WeaponSettings());
+            if (!w.equip(it))
+                return;
+            w.Owner = bot;
+            EolBotBrain.SetAntiVehicle(bot, w);
+        }
+
         public bool IsStrikeTeam(Team t)
         {
-            return t != null && (t == botTeamStrike1 || _mixedTeams.Contains(t));
+            return t != null && (t == botTeamStrike1 || _mixedTeams.Contains(t) || IsPlayerSquadTeam(t));
+        }
+
+        /// <summary>(2026-12-02, owner: "if a player creates a private team them selves, they get 5 bots too, similar to pub ...
+        /// locked with a password and change squad if needed ... other real players can join too ... max 6 players") a
+        /// private team a player made with ?team name:password - the only teams with an owner (bot teams never get one).
+        /// It's a squad like the public ones: bots up to 6 with the players, change squad, S / X, the 6-player cap.</summary>
+        public bool IsPlayerSquadTeam(Team t)
+        {
+            return t != null && t._isPrivate && t._owner != null && !t.IsSpec;
+        }
+
+        /// <summary>(2026-12-02) Keep every player-made private team's bots topped up while players are on it; an empty one
+        /// loses its bots (dead ones waiting on the dropship too).</summary>
+        void KeepPlayerSquadsFilled(int now)
+        {
+            List<Team> teams = new List<Team>(_arena.Teams);
+            foreach (Team t in teams)
+            {
+                if (!IsPlayerSquadTeam(t))
+                    continue;
+                if (SquadHumans(t) > 0)
+                {
+                    _strikeTargetSize[t] = SquadMaxWithPlayers;
+                    KeepStrikeTeamFilled(t, now, false);
+                    continue;
+                }
+                _strikeTargetSize.Remove(t);
+                _strikeNextSpawnTick.Remove(t);
+                foreach (Bots.Bot b in new List<Bots.Bot>(_arena.ActiveBots))
+                {
+                    if (b == null || b._team != t || b.bCondemned)
+                        continue;
+                    EnqueueVehicleDespawn(b, force: true);
+                    if (_bots != null)
+                        _bots.Remove(b);
+                }
+                if (roamBots != null)
+                    roamBots.Remove(t);
+            }
         }
 
         /// <summary>The elite vehicle squad (boards / pack).</summary>
@@ -331,6 +396,7 @@ namespace InfServer.Script.GameType_Eol
             _tickStrikePoll = now;
             EnsureRoster();
 
+            KeepPlayerSquadsFilled(now);   // (2026-12-02) players' own private teams first - they always get theirs
             _strikeTargetSize[botTeamStrike1] = _rosterHumanRoamers;
             KeepStrikeTeamFilled(botTeamStrike1, now, false);
             if (botTeam8 != null)
@@ -452,7 +518,10 @@ namespace InfServer.Script.GameType_Eol
                 }
             }
             else
+            {
                 ApplyHumanLoadout(bot, cls, team);
+                GiveSquadVlawIfShort(bot, team);   // (2026-12-02) 2 VLAW carriers per squad
+            }
             if (viaDropship)
                 BeginDeploy(bot, now);
             if (!vehicleSquad)
