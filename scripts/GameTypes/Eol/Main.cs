@@ -4933,7 +4933,9 @@ namespace InfServer.Script.GameType_Eol
                 int sec = (kv.Value != null && kv.Value.crown)
                     ? Math.Max(0, (kv.Value.expireTime - now) / 1000)
                     : -1;
-                int key = sec * 1000 + Math.Min(left, 999);   // (resend when the time or the count changes)
+                // (resend when the time or the count changes - and every 2 s anyway: that HUD row is shared, and a player
+                // without a crown, whose line only changed with the count, lost it to other row-2 messages)
+                int key = (sec >= 0 ? sec : -1 - ((now / 2000) & 1)) * 1000 + Math.Min(left, 999);
                 int last;
                 if (_lastKothCrownTickerSec.TryGetValue(p, out last) && last == key)
                     continue;
@@ -7219,6 +7221,8 @@ namespace InfServer.Script.GameType_Eol
         {
             if (TrySectorVoteCommand(player, (command ?? "").ToLowerInvariant(), payload))
                 return true;   // (2026-11-21) hidden ?vote sector a|b|c - Script_Eol.SectorVote.cs
+            if (TryMuteBotsCommand(player, command, payload))
+                return true;   // (2026-12-03) ?mute bots - Script_Eol.BotTaunts.cs
             if (command.ToLower().Equals("crown"))
             {   //Give them their crown time if KOTH is enabled
                 if (_minPlayers <= 0)

@@ -117,6 +117,65 @@ namespace InfServer.Script.GameType_Eol
         }
         readonly List<PendingSuitWarp> _pendingSuitWarps = new List<PendingSuitWarp>();
 
+        readonly Dictionary<Team, int> _squadTaskNext = new Dictionary<Team, int>();
+
+        /// <summary>(2026-12-03) a line in team chat from the squad's leader bot (no cooldown - it answers an order).</summary>
+        void SquadTeamSay(Team team, string text)
+        {
+            if (team == null || string.IsNullOrEmpty(text))
+                return;
+            Bots.Bot from = EliteSquadLeader(team);
+            Helpers.Player_RouteChatRaw(team, from != null ? from._alias : "Squad", text, 0, Helpers.Chat_Type.Team);
+        }
+
+        /// <summary>(2026-12-03) "task": what the squad is doing and how to change it.</summary>
+        void SquadTaskReport(Team team, int now)
+        {
+            string task;
+            SquadCall fc;
+            if (SquadDefendPoint(team, now) != null)
+                task = "Task: DEFEND - holding the area we were called to (@ home), respawning at the HQ.";
+            else if (_squadFollow.TryGetValue(team, out fc) && fc.Player != null && fc.Player._team == team && now - fc.Until < 0)
+                task = String.Format("Task: FOLLOW {0} - {1} min left.", fc.Player._alias, Math.Max(1, (fc.Until - now + 59999) / 60000));
+            else
+                task = "Task: ATTACK - going for the enemy bases.";
+            int alive = EliteSquadMembers(team).Count;
+            SquadTeamSay(team, task + String.Format(" ({0} bot{1} out)", alive, alive == 1 ? "" : "s"));
+            SquadTeamSay(team, "Change it: @ home = defend here, @ / @ nme = come attack with me, follow = follow me, attack = back on the bases");
+        }
+
+        /// <summary>(2026-12-03) the last player on each squad who called the bots with @.</summary>
+        readonly Dictionary<Team, InfServer.Game.Player> _squadLastCaller = new Dictionary<Team, InfServer.Game.Player>();
+
+        /// <summary>
+        /// (2026-12-03, owner: "when they respawn they go default to the HQ if its up. if not then they just teleport to you or
+        /// another squad member") a squad with no HQ: its bot comes back beside a player on the squad who is out in the field
+        /// (the one who last called @ first, else any of them). Null = no such player (the dropship as before).
+        /// </summary>
+        Helpers.ObjectState SquadPlayerRespawnSpot(Bots.Bot bot)
+        {
+            Team t = bot?._team;
+            if (t == null || _arena == null || !IsJoinableSquadTeam(t))
+                return null;
+            List<InfServer.Game.Player> pool = new List<InfServer.Game.Player>();
+            InfServer.Game.Player last;
+            _squadLastCaller.TryGetValue(t, out last);
+            foreach (InfServer.Game.Player p in t.ActivePlayers)
+            {
+                if (p == null || p.IsDead || p.IsSpectator || p._state == null || p._arena != _arena)
+                    continue;
+                if (_eol != null && _eol.IsInPioneerDropshipSafeZone(p._state.positionX, p._state.positionY))
+                    continue;   // (in the dropship: the bot comes through the dropship anyway)
+                if (!InPlayArea(p._state.positionX, p._state.positionY, 0) || InSummonSafeZone(p._state.positionX, p._state.positionY))
+                    continue;
+                if (p == last) { pool.Clear(); pool.Add(p); break; }
+                pool.Add(p);
+            }
+            if (pool.Count == 0)
+                return null;
+            return SquadLandingSpot(bot, pool[_arena._rand.Next(pool.Count)]);
+        }
+
         /// <summary>Hook team chat once (called from poll, so it survives a script reload).</summary>
         void EnsureSquadChatHook()
         {
@@ -160,10 +219,12 @@ namespace InfServer.Script.GameType_Eol
             catch (Exception) { }
         }
 
-        const int OrderHome = 1, OrderEnemy = 2, OrderToMe = 3, OrderDefendHere = 4, OrderHeal = 5, OrderFollow = 6, OrderStop = 7, OrderHelp = 8;
+        const int OrderHome = 1, OrderEnemy = 2, OrderToMe = 3, OrderDefendHere = 4, OrderHeal = 5, OrderFollow = 6, OrderStop = 7, OrderHelp = 8, OrderTask = 9;
         /// <summary>"@ home": the squad holds the spot it was called to this long (then back to attacking bases).
-        /// (2026-11-24, owner: "@home ... should stay at home in the area you summoned them to defend") 5 -> 10 min.</summary>
-        const int SquadDefendMs = 10 * 60 * 1000;
+        /// (2026-11-24, owner: "@home ... should stay at home in the area you summoned them to defend") 5 -> 10 min.
+        /// (2026-12-03, owner: "if you @ home the bots, they stay at home and keep respawning in HQ if they die ... have them set
+        /// to that as their task") it's the squad's task now - held until someone changes it (12 h is just the safety net).</summary>
+        const int SquadDefendMs = 12 * 60 * 60 * 1000;
 
         class SquadDefend { public short X, Y; public int Until; }
         readonly Dictionary<Team, SquadDefend> _squadDefend = new Dictionary<Team, SquadDefend>();
@@ -203,8 +264,13 @@ namespace InfServer.Script.GameType_Eol
                 return OrderHeal;
             if (t == "follow" || t == "follow me" || t == "fm" || t == "f me")
                 return OrderFollow;
-            if (t == "stop" || t == "unfollow" || t == "stop follow" || t == "stop following")
+            if (t == "stop" || t == "unfollow" || t == "stop follow" || t == "stop following"
+                || t == "attack" || t == "attack base" || t == "attack bases" || t == "atk")   // (2026-12-03: attack = back on the bases)
                 return OrderStop;
+            // (2026-12-03, owner: "people can type task in the team chat to see what their current task is and if they want to
+            // change it") task = the squad says what it's doing and how to change it
+            if (t == "task" || t == "tasks" || t == "orders" || t == "task?")
+                return OrderTask;
             // (2026-11-17, owner: "if someone types help in team chat, the bots say the message again")
             if (t == "help" || t == "commands" || t == "cmds" || t == "?" || t == "help pls")
                 return OrderHelp;
@@ -263,10 +329,19 @@ namespace InfServer.Script.GameType_Eol
                 QueueSquadGreeting(team, now, helpOnly: true);
                 return;
             }
+            if (order == OrderTask)
+            {
+                int tn;
+                if (_squadTaskNext.TryGetValue(team, out tn) && now - tn < 0)
+                    return;
+                _squadTaskNext[team] = now + 3000;
+                SquadTaskReport(team, now);
+                return;
+            }
             if (order == OrderStop)
             {
                 bool was = _squadFollow.Remove(team) | _squadDefend.Remove(team);
-                player.sendMessage(0, was ? "&Squad: stopped following - back to our objectives." : "&Squad: we're already on our objectives.");
+                SquadTeamSay(team, was ? "Task: ATTACK - back on the attack, going for the enemy bases." : "Task: ATTACK - we're already attacking the enemy bases.");
                 return;
             }
             if (order == OrderFollow)
@@ -278,7 +353,7 @@ namespace InfServer.Script.GameType_Eol
                 }
                 _squadFollow[team] = new SquadCall { Player = player, Until = now + SquadFollowMs };
                 _squadDefend.Remove(team);
-                player.sendMessage(0, "&Squad: following you (10 min). Say stop to send us back on the attack.");
+                SquadTeamSay(team, String.Format("Task: FOLLOW {0} (10 min). Say attack to send us back on the bases.", player._alias));
                 RoamingAttacker l = EliteSquadLeader(team);
                 if (l != null)
                     SquadSay(l, Pick3("on you", "right behind you", "lead the way"));
@@ -356,17 +431,19 @@ namespace InfServer.Script.GameType_Eol
                 }
                 _squadOrderNext[player] = now + SquadOrderCooldownMs;
                 _squadToMeNext[player] = now + SquadToMeCooldownMs;   // (owner: "only every 30 seconds to avoid spam")
+                _squadLastCaller[team] = player;   // (2026-12-03) no HQ: the squad's dead bots come back to this player
                 _squadFollow.Remove(team);
                 if (order == OrderDefendHere)
                 {   // hold this spot: fight round it instead of marching on enemy bases
                     _squadDefend[team] = new SquadDefend { X = player._state.positionX, Y = player._state.positionY, Until = now + SquadDefendMs };
-                    player.sendMessage(0, i == 0 ? "&Squad: we're with you - guarding this area for 10 min. Say stop to send us back on the attack."
-                        : String.Format("&Squad: {0} suit-teleporting to you in 2 s - guarding this area for 10 min.", i));
+                    SquadTeamSay(team, (i == 0 ? "Task: DEFEND here" : String.Format("Task: DEFEND - {0} suit-teleporting to {1} in 2 s", i, player._alias))
+                        + ". We hold this area and respawn at the HQ until you change it - say attack, follow or @.");
                     SquadSay(all[0], Pick3("holding here", "we got the base", "defending, nothing gets through"));
                     return;
                 }
                 _squadDefend.Remove(team);   // (a plain @: back on the move with you)
-                player.sendMessage(0, i == 0 ? "&Squad: we're with you - attacking with you." : String.Format("&Squad: {0} suit-teleporting to you in 2 s - attacking with you.", i));
+                SquadTeamSay(team, i == 0 ? String.Format("Task: ATTACK with {0} - we're with you.", player._alias)
+                    : String.Format("Task: ATTACK - {0} suit-teleporting to {1} in 2 s, attacking with you.", i, player._alias));
                 if (i > 0)
                     SquadSay(all[0], Pick3("omw", "coming to you", "on you in a sec"));
                 return;
@@ -542,13 +619,13 @@ namespace InfServer.Script.GameType_Eol
                 if (!helpOnly)
                     Helpers.Player_RouteChatRaw(t, name, "S for S", 0, Helpers.Chat_Type.Team);
                 Helpers.Player_RouteChatRaw(t, name, "Support ready! @ nme = we come attack with you, @ home = we come defend with you", 0, Helpers.Chat_Type.Team);
-                Helpers.Player_RouteChatRaw(t, name, "H = medic heals you, follow = we follow you, stop = back on the attack", 0, Helpers.Chat_Type.Team);
+                Helpers.Player_RouteChatRaw(t, name, "H = medic heals you, follow = we follow you, attack = back on the bases, task = what we're doing now", 0, Helpers.Chat_Type.Team);
                 Helpers.Player_RouteChatRaw(t, name, "Engineer: mg / plasma / rocket / rocket ap / sentry / hq here = I build it (every 30 s), remove mg etc = I dismantle it", 0, Helpers.Chat_Type.Team);
                 Helpers.Player_RouteChatRaw(t, name, "Engineer: repair = I fix the vehicle you're in, or the turret next to you", 0, Helpers.Chat_Type.Team);
                 if (IsStrikeTeam(t))   // (2026-11-17, owner) pick the squad's other classes
                     Helpers.Player_RouteChatRaw(t, name, "Want other classes? In the dropship say: change squad Jump Trooper, SciOps - we come to you (F11 names, once every 10 min)", 0, Helpers.Chat_Type.Team);
                 // (2026-11-17, owner) the last line: how to see this again
-                Helpers.Player_RouteChatRaw(t, name, "Say help and we'll tell you again how we can support you", 0, Helpers.Chat_Type.Team);
+                Helpers.Player_RouteChatRaw(t, name, "Say help and we'll tell you again how we can support you. Bot taunts too much? ?mute bots", 0, Helpers.Chat_Type.Team);
             }
         }
 
@@ -671,8 +748,9 @@ namespace InfServer.Script.GameType_Eol
                 // can't teleport to you if YOU're in a teleport disrupt. that makes no sense ... its only for summons the TD') a bot
                 // (no double quotes in comments past 32767 chars: the old script reader crashed on them - see ScriptParser fix)
                 // inside an enemy disruptor can't suit-teleport out of it (it comes on foot); teleporting TO a player inside one is fine
-                if (_arena.isTeleportDisruptedAt(b._state.positionX, b._state.positionY, b._team))
-                    continue;
+                // (2026-12-03, owner: "Sometimes the bots do not attach to you when you type @ or @ nme or @ home ... i suspect its
+                // to do with the HQ being out ... please make sure they STILL warp to you on command") that skip was it - a bot near
+                // an enemy HQ / turret with an anti-warp field was dropped without a word. An @ order now always brings them.
                 bool ship = _eol != null && _eol.IsInPioneerDropshipSafeZone(p._state.positionX, p._state.positionY);
                 bool safe = !ship && InSummonSafeZone(p._state.positionX, p._state.positionY);
                 if (!ship && !safe && !InPlayArea(p._state.positionX, p._state.positionY, 0))
@@ -688,6 +766,13 @@ namespace InfServer.Script.GameType_Eol
                 {   // (no spot right now, e.g. a crowd: try again shortly, a few times)
                     if (w.Tries < 4)
                         _pendingSuitWarps.Add(new PendingSuitWarp { Bot = b, To = p, Due = now + 600, Tries = w.Tries + 1 });
+                    else if (!_arena.getTile(p._state.positionX, p._state.positionY).Blocked)
+                    {   // (2026-12-03) still nothing after the retries: right on the player rather than not at all
+                        _deployStartTick.Remove(b);
+                        WarpBot(b, new Helpers.ObjectState { positionX = p._state.positionX, positionY = p._state.positionY });
+                        b.DamageImmuneUntilTick = NonZeroTick(now + 1500);
+                        _shipSummoned.Remove(b);
+                    }
                     continue;
                 }
                 _deployStartTick.Remove(b);   // (one still in the dropship comes straight out)

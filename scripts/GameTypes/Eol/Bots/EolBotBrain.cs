@@ -371,7 +371,8 @@ namespace InfServer.Script.GameType_Eol
 
         /// <summary>(2026-12-02, owner: "atleast 2 people on the team that carry vlaws - and they shoot those only if there is a
         /// vehicle present ... not on foot players ... only 2 per person ... on death it resets the ammo") rockets per life.</summary>
-        public const int AntiVehicleShots = 2;
+        /// (2026-12-03, owner: "Make those 2 members with Vlaws, only have 1 each instead of 2 ea.") 1 rocket a life.
+        public const int AntiVehicleShots = 1;
 
         /// <summary>A vehicle is anything this heavy: packs / boards / Dart 90,000+, ExoSuit, Atlas, Harrier, Slick, tanks...
         /// (soldiers on foot are 10,000, aliens 20,000).</summary>

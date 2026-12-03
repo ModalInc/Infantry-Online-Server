@@ -14,17 +14,22 @@ namespace InfServer.Script.GameType_Eol
     ///
     /// Every human / pirate bot on foot carries ONE repulsor coil a life. It pops its repulsor field (itm 1074, the standard suit
     /// field - pushes incoming projectiles away) only when an enemy PLAYER's explosive shot (grenade, rocket, RR - Arena
-    /// .IncomingExplosive) is really about to hit it: on course to land within its blast of the bot, arriving in 0.15-0.6 s
-    /// (a human reaction, not a prediction). Not every time: it notices a given threat about 2 times in 3, and a missed one
+    /// .IncomingExplosive) is really about to hit it: on course to land within its blast of the bot. It has to see the shot
+    /// first (up to 1.5 s out) and then react (0.45-0.8 s), so a quick shot lands before the coil goes off. Not every time: it notices a given threat about 2 times in 3, and a missed one
     /// isn't looked at again for a moment. Once used, nothing more until it dies and comes back with a fresh coil.
     /// </summary>
     public partial class Script_Eol
     {
         const int RepulsorFieldItemId = 1074;
         const int RepulsorPauseMs = 500;               // the field's own fireDelayOther (50): guns wait this long after it
-        const int RepulsorReactMinMs = 150, RepulsorReactMaxMs = 600;
-        const int RepulsorNoticePercent = 65;
-        const int RepulsorLookAgainMs = 700;
+        // (2026-12-03, owner: "make the repulsor coil reaction a bit slower. its way to instant. they can rep snipes easily which
+        // is not realistic") a bot first has to SEE the shot coming (up to 1.5 s out), then needs a human reaction time before the
+        // coil goes off - a quick shot (point-blank rocket, snipe) lands before it can react
+        const int RepulsorSeeAheadMs = 1500;
+        const int RepulsorReactMinMs = 450, RepulsorReactMaxMs = 800;
+        const int RepulsorNoticePercent = 55;
+        const int RepulsorLookAgainMs = 900;
+        readonly Dictionary<Bots.Bot, int> _repulsorReadyAt = new Dictionary<Bots.Bot, int>();
         readonly HashSet<Bots.Bot> _repulsorUsed = new HashSet<Bots.Bot>();
         readonly Dictionary<Bots.Bot, int> _repulsorIgnoreUntil = new Dictionary<Bots.Bot, int>();
         // (2026-12-01, owner: "the whole squad did it at once. please make it more real so one person does it") a field just
@@ -62,17 +67,26 @@ namespace InfServer.Script.GameType_Eol
                 int until;
                 if (_repulsorIgnoreUntil.TryGetValue(b, out until) && now - until < 0)
                     continue;
-                int eta;
-                if (!_arena.IncomingExplosive(b, now, RepulsorReactMaxMs, out eta) || eta < RepulsorReactMinMs)
+                int eta, readyAt;
+                if (!_arena.IncomingExplosive(b, now, RepulsorSeeAheadMs, out eta))
+                {
+                    _repulsorReadyAt.Remove(b);   // nothing coming (any more): start over next time
                     continue;
+                }
+                if (!_repulsorReadyAt.TryGetValue(b, out readyAt))
+                {   // just spotted a shot: notice it (or not), then react a moment later
+                    if (_arena._rand.Next(100) >= RepulsorNoticePercent)
+                        _repulsorIgnoreUntil[b] = now + RepulsorLookAgainMs;   // didn't see this one coming
+                    else
+                        _repulsorReadyAt[b] = now + _arena._rand.Next(RepulsorReactMinMs, RepulsorReactMaxMs + 1);
+                    continue;
+                }
+                if (now - readyAt < 0)
+                    continue;   // still reacting
+                _repulsorReadyAt.Remove(b);
                 if (CoveredByTeammateField(b, now))
                     continue;   // a teammate right here already popped one
 
-                if (_arena._rand.Next(100) >= RepulsorNoticePercent)
-                {   // didn't see this one coming
-                    _repulsorIgnoreUntil[b] = now + RepulsorLookAgainMs;
-                    continue;
-                }
                 if (b.FireReflexItem(RepulsorFieldItemId, RepulsorPauseMs))
                 {
                     _repulsorUsed.Add(b);
@@ -83,6 +97,8 @@ namespace InfServer.Script.GameType_Eol
             }
             if (_repulsorIgnoreUntil.Count > 300)
                 _repulsorIgnoreUntil.Clear();
+            if (_repulsorReadyAt.Count > 300)
+                _repulsorReadyAt.Clear();
         }
 
         /// <summary>A bot died: it comes back with a fresh repulsor coil.</summary>
@@ -91,6 +107,7 @@ namespace InfServer.Script.GameType_Eol
             if (b == null) return;
             _repulsorUsed.Remove(b);
             _repulsorIgnoreUntil.Remove(b);
+            _repulsorReadyAt.Remove(b);
         }
     }
 }
