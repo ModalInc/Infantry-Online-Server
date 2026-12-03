@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 using InfServer.Game;
 using InfServer.Protocol;
@@ -67,7 +68,40 @@ namespace InfServer.Script.GameType_Eol
             _tickLastBotTaunt = now;
             string from = string.IsNullOrEmpty(bot._alias) ? "Bot" : bot._alias;
             string line = string.Format(BotKillTaunts[_arena._rand.Next(BotKillTaunts.Length)], victim._alias);
-            Helpers.Player_RouteChatRaw(_arena, from, line, 0, Helpers.Chat_Type.Normal);
+            // (2026-12-03) everyone except players who said ?mute bots
+            SC_Chat chat = new SC_Chat { chatType = Helpers.Chat_Type.Normal, from = from, message = line, bong = 0 };
+            foreach (InfServer.Game.Player p in _arena.Players)
+                if (p?._client != null && !BotChatMuted(p))
+                    p._client.sendReliable(chat);
+        }
+
+        /// <summary>(2026-12-03, owner: "some people were complaining about bots talking ... a command for people to use to mute
+        /// them in the general chat? they should still be able to say the help commands in the team chat ... ?mute bots, first
+        /// time mutes them, and then repeating that command unmutes them") players (by name, so it lasts the session) who
+        /// muted the bots' public chat. Squad team chat (help, orders, replies) is never muted.</summary>
+        static readonly HashSet<string> _botChatMuted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        bool BotChatMuted(InfServer.Game.Player p)
+        {
+            return p != null && !string.IsNullOrEmpty(p._alias) && _botChatMuted.Contains(p._alias);
+        }
+
+        /// <summary>?mute bots: toggles the bots' public chat for this player.</summary>
+        bool TryMuteBotsCommand(InfServer.Game.Player player, string command, string payload)
+        {
+            string c = (command ?? "").Trim().ToLowerInvariant(), a = (payload ?? "").Trim().ToLowerInvariant();
+            if (!(c == "mute" && (a == "bots" || a == "bot") || c == "mutebots"))
+                return false;
+            if (player == null || string.IsNullOrEmpty(player._alias))
+                return true;
+            if (_botChatMuted.Remove(player._alias))
+                player.sendMessage(0, "&Bot chat ON - you see the bots' public chat again. (?mute bots to mute)");
+            else
+            {
+                _botChatMuted.Add(player._alias);
+                player.sendMessage(0, "&Bot chat muted - no more bot talk in public chat. Squad team chat still works. (?mute bots to undo)");
+            }
+            return true;
         }
     }
 }

@@ -114,7 +114,7 @@ namespace InfServer.Script.GameType_Eol
         const int SquadVlawCarriers = 2;
 
         /// <summary>(2026-12-02, owner) a squad keeps 2 bots with the VLAW: a new bot takes it while fewer carry one
-        /// (alive or waiting on the dropship). 2 rockets each, fired only at vehicles (EolBotBrain), full again on respawn.</summary>
+        /// (alive or waiting on the dropship). 1 rocket each (2026-12-03), fired only at vehicles (EolBotBrain), back again on respawn.</summary>
         void GiveSquadVlawIfShort(Bots.Bot bot, Team team)
         {
             if (bot == null || team == null || _arena == null || !ClassMayCarry(bot, ItmVlaw))

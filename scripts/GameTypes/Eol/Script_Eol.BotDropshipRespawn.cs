@@ -288,6 +288,15 @@ namespace InfServer.Script.GameType_Eol
                 Helpers.ObjectState atHq = TryTeamHqRespawnSpot(bot._team, bot._state);
                 if (atHq != null)
                     return atHq;
+                // (2026-12-03, owner: "if you @ home the bots, they stay at home and keep respawning in HQ ... they should never
+                // teleport to you randomly") on DEFEND with no HQ: back at the spot they defend, never at a player
+                Helpers.ObjectState home = SquadDefendPoint(bot._team, Environment.TickCount);
+                if (home != null)
+                    return OpenSpotNear(home.positionX, home.positionY, 160) ?? PickDropshipSpawn() ?? PickEliteSpawnPoint();
+                // (2026-12-03, owner) no HQ: beside one of the squad's players out in the field, else the dropship
+                Helpers.ObjectState atPlayer = SquadPlayerRespawnSpot(bot);
+                if (atPlayer != null)
+                    return atPlayer;
                 return PickDropshipSpawn() ?? PickEliteSpawnPoint();
             }
             if (bot is AlienHorde && UseSwarmOf(bot._team))
