@@ -38,10 +38,13 @@ namespace InfServer.Script.GameType_Eol
             // all the k6 vehicles") parked Civilian APCs and Slicks for players (the K6 test row is gone)
             new FieldVehicle { VehId = 810, TileX = 417, TileY = 405, Name = "Civilian APC" },
             new FieldVehicle { VehId = 810, TileX = 991, TileY = 218, Name = "Civilian APC" },
-            new FieldVehicle { VehId = 810, TileX = 826, TileY = 632, Name = "Civilian APC" },
+            new FieldVehicle { VehId = 810, TileX = 828, TileY = 628, Name = "Civilian APC" },   // (2026-12-03 owner) was 826,632
             new FieldVehicle { VehId = 809, TileX = 869, TileY = 430, Name = "Slick" },
-            new FieldVehicle { VehId = 809, TileX = 645, TileY = 688, Name = "Slick" },
+            new FieldVehicle { VehId = 809, TileX = 651, TileY = 700, Name = "Slick" },   // (2026-12-03 owner) was 645,688
             new FieldVehicle { VehId = 809, TileX = 1295, TileY = 517, Name = "Slick" },
+            // (2026-12-03, owner: "make a slick spawn at 814,697 ... and a APC next to it, to the right")
+            new FieldVehicle { VehId = 809, TileX = 814, TileY = 697, Name = "Slick" },
+            new FieldVehicle { VehId = 810, TileX = 821, TileY = 697, Name = "Civilian APC" },
         };
 
         /// <summary>(2026-11-27, owner: "spawn dart bikes, 6 of them ... side by side ... stack them to the east from that") each row
