@@ -185,9 +185,9 @@ namespace InfServer.Script.GameType_Eol
         public const int c_percentOfVictim = 50;
         /// <summary>(2026-11-21, owner: reduce the victim share of bounty from 50 to 25 %) the bounty a kill adds from the victim's bounty;
         /// the kill rewards (cash / exp / points) still use c_percentOfVictim.</summary>
-        public const int c_percentOfVictimBounty = 20;   // (2026-11-22, owner: 25 -> 20 %)
+        public const int c_percentOfVictimBounty = 15;   // (2026-12-04, owner: 20 -> 15 %; 2026-11-22: 25 -> 20 %)
         public const int c_percentOfOwn = 3;
-        public const double c_percentOfOwnIncrease = 3.5;   // (2026-11-28, owner: 4 -> 3.5 % of the killer's own bounty; was 5 until 2026-11-26)
+        public const double c_percentOfOwnIncrease = 2.5;   // (2026-12-04, owner: 3.5 -> 2.5 % of the killer's own bounty; 2026-11-28: 4 -> 3.5; was 5 until 2026-11-26)
 
         private class PlayerCrownStatus
         {
@@ -768,6 +768,8 @@ namespace InfServer.Script.GameType_Eol
             currentHour = DateTime.Now.Hour;
             _arena = invoker as Arena;
             ScriptArena.TransportOnlyVehicles.Add(VehDart);   // (2026-11-27 owner) the Dart Bike is transport only: no weapons or items
+            foreach (int pdb in PdbVehicleIds)   // (2026-12-04 owner) empty PDBs can be destroyed (Vehicle.IsEmptyEmplacement)
+                Vehicle.DamagedWhenEmptyVehicles.Add(pdb);
             // (2026-11-28 owner) Harrier driver + gunner seats: only the Harrier's own guns, never the rider's (NEO GL etc.)
             foreach (int harrierSeat in new[] { 121, 512, 126, 515 })   // GV-s, GV-s Turret, GV-s A2, GV-s A2 Turret
                 ScriptArena.TransportOnlyVehicles.Add(harrierSeat);
@@ -2113,6 +2115,7 @@ namespace InfServer.Script.GameType_Eol
             PollSquadCommands(now); // squad team-chat orders S / X / @ (Script_Eol.SquadCommands.cs)
             SafeRun("hq recall", () => PollHqRecalls(now));
             SafeRun("open world perf", () => PollOpenWorldPerf(now));
+            SafeRun("gunner seats", () => PollGunnerSeats(now));   // (2026-12-04) gunners with no driver get out - Script_Eol.VehicleSeats.cs
             SafeRun("field vehicles", () => PollFieldVehicles(now));   // (2026-11-27) parked Harriers / Atlas for players (Script_Eol.FieldVehicles.cs)   // (2026-11-27) server-eol\eol-perf.log every 30 s
             SafeRun("breach doors", () => PollBreachDoors(now));
             SafeRun("vlaw rockets", () => EolBotBrain.PollRocketImpacts());   // (2026-12-02) bots' VLAW rockets land after their flight   // (2026-11-26) breachable doors + "repair door" (Script_Eol.BreachDoors.cs)     // (2026-11-26) the HQ recall's 5 s stand-still charge (Script_Eol.HqTeleport.cs)
@@ -8267,6 +8270,8 @@ namespace InfServer.Script.GameType_Eol
         [Scripts.Event("Player.EnterVehicle")]
         public bool playerEnterVehicle(InfServer.Game.Player player, Vehicle vehicle)
         {
+            if (!GunnerSeatAllowed(player, vehicle))
+                return false;   // (2026-12-04) no seat hopping, no gunner without a driver - Script_Eol.VehicleSeats.cs
             return true;
         }
 

@@ -453,9 +453,14 @@ namespace InfServer.Game
             // invincible") a player's vehicle only takes damage on its driver's client, and the gunner seat itself
             // can't be hit - with nobody driving, nothing ever damaged it. Now the server does, until a driver is back.
             Team crew = CrewTeamWithoutDriver();
-            if (crew == null || IsDead || wep == null)
+            // (2026-12-04, Eol owner: "PDBs being built everywhere without dieing") an emplacement with nobody in it (no
+            // client counts damage on it either): the server damages it; its own team (the builder's) decides who can
+            bool emptyEmplacement = crew == null && IsEmptyEmplacement();
+            if (emptyEmplacement)
+                crew = _team;
+            if ((crew == null && !emptyEmplacement) || IsDead || wep == null)
                 return;
-            if (attacker != null)
+            if (attacker != null && crew != null)
             {   // the vehicle has no team of its own: its gunners' team decides who can hurt it
                 bool sameTeam = attacker._team == crew;
                 if (wep.damageMode == 2 && sameTeam)
@@ -468,6 +473,23 @@ namespace InfServer.Game
 
         /// <summary>(2026-12-02) A player vehicle (not a bot or turret) that nobody drives while someone sits in one of
         /// its gunner seats: the gunner's team, else null. No client counts damage on it, so the server does.</summary>
+        /// <summary>(2026-12-04) Vehicle types (by id) the server damages while nobody is in them at all - set by the zone
+        /// script (Eol: the PDBs).</summary>
+        public static readonly HashSet<int> DamagedWhenEmptyVehicles = new HashSet<int>();
+
+        /// <summary>A player-built emplacement of a DamagedWhenEmptyVehicles type with no one in it or in any of its seats.</summary>
+        public bool IsEmptyEmplacement()
+        {
+            if (_bBotVehicle || _parent != null || _inhabitant != null || this is Computer || _type == null
+                || DamagedWhenEmptyVehicles.Count == 0 || !DamagedWhenEmptyVehicles.Contains(_type.Id))
+                return false;
+            if (_childs != null)
+                foreach (Vehicle child in _childs)
+                    if (child._inhabitant != null)
+                        return false;
+            return true;
+        }
+
         public Team CrewTeamWithoutDriver()
         {
             if (_bBotVehicle || _parent != null || _inhabitant != null || _childs == null || this is Computer)
