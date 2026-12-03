@@ -354,6 +354,10 @@ namespace InfServer.Script.GameType_Eol
             { "Sector C", new[] { "K2", "L2", "K11", "I7", "P8", "Q3" } },
         };
 
+        /// <summary>(2026-12-03 owner) extra landing spots for a Pirate Commander only (tiles), on top of the swarm squares.</summary>
+        static readonly short[][] PirateCommanderSpotsTiles = { new short[] { 744, 664 } };   // the airport
+        const int PirateSpotBossGap = 1280;   // px (80 tiles): not on top of another boss
+
         static void SquareTiles(string sq, out int x0, out int y0)
         {
             x0 = (char.ToUpperInvariant(sq[0]) - 'A') * 80;
@@ -398,6 +402,28 @@ namespace InfServer.Script.GameType_Eol
             if (other != null && squares.Count > 1 && _arena._rand.Next(2) == 1)
             {
                 var t = squares[0]; squares[0] = squares[1]; squares[1] = t;
+            }
+            // (2026-12-03, owner: "add a possible pirate raider spawn at 744,664 ... in the airport ... the commander") the
+            // Commander's own spots: each as likely as one square, skipped if another boss is within PirateSpotBossGap
+            if (_sw.Pirate)
+            {
+                List<short[]> spots = new List<short[]>();
+                foreach (short[] t in PirateCommanderSpotsTiles)
+                {
+                    short sx = TileRaw(t[0]), sy = TileRaw(t[1]);
+                    if (!_eol.IsInAnyActiveSector(sx, sy)) continue;
+                    bool near = false;
+                    foreach (Vehicle o in others)
+                        if (Helpers.distanceTo(sx, sy, o._state.positionX, o._state.positionY) < PirateSpotBossGap) near = true;
+                    if (!near) spots.Add(t);
+                }
+                if (spots.Count > 0 && _arena._rand.Next(squares.Count + spots.Count) < spots.Count)
+                {
+                    short[] t = spots[_arena._rand.Next(spots.Count)];
+                    short sx = TileRaw(t[0]), sy = TileRaw(t[1]);
+                    Log.write(TLog.Normal, "[Eol] {0}: Commander spot {1},{2}.", _sw.Title, t[0], t[1]);
+                    return findOpenWarpBot(_arena, sx, sy, 120) ?? new Helpers.ObjectState { positionX = sx, positionY = sy };
+                }
             }
             foreach (KeyValuePair<string, string> kv in squares)
             {
