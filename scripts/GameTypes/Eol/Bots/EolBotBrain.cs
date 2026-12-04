@@ -883,7 +883,11 @@ namespace InfServer.Script.GameType_Eol
 
                 // far away (but visible): path-chase, shooting when the gun reaches. When the straight line is
                 // blocked, the stop-gap steering follows open ground (never seeks straight into the wall).
-                if (dist > range * 1.8)
+                // (2026-12-04, owner: "bots ... look at you from a distance and sort of stutter step toward you without
+                // firing ... they should start running to you and shooting if they see you") open ground: run straight in
+                // (the direct chase below) - the route chase only when it can't walk straight at you (it swapped between
+                // route and drive at range x 1.8 and replanned from its old tile = stutter)
+                if (dist > range * 1.8 && !walkClear)
                 {
                     Func<InfantryVehicle, Vector3> far = walkClear ? fallback : EolHqPatrol.MakeLineClearPendingSeek(self, () => dest);
                     bool chasing = EolBotCombatUtil.ChaseTargetWithoutLos(self, now, dest, far);

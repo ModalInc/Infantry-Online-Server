@@ -57,8 +57,20 @@ namespace InfServer.Logic
 				return;
 			}
 
-			//Add him to the arena
-			match.newPlayer(player);
+			//Add him to the arena - (2026-12-04, owner: "people are still finding the zone freeze on downloading screen")
+			// under the arena lock: poll() adds / removes bots and vehicles on the arena thread while newPlayer walks them,
+			// and one exception here left him on the load screen forever. A failure now kicks him instead.
+			try
+			{
+				using (DdMonitor.Lock(match._sync))
+					match.newPlayer(player);
+			}
+			catch (Exception ex)
+			{
+				Log.write(TLog.Exception, "Arena entry failed for {0}: {1}", player, ex);
+				player.disconnect();
+				return;
+			}
 
             if (unableToCreate)
             {

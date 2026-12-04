@@ -234,6 +234,7 @@ namespace InfServer.Protocol
             public int attempts;			//The number of attempts we've made to redeliver
 
             public event Action Completed;	//Event called on packet completion
+            public bool HasCallback { get { return Completed != null; } }   // (2026-12-04) never trimmed: zone entry hangs on one
 
             public void onCompleted()
             {
@@ -745,7 +746,9 @@ namespace InfServer.Protocol
                 // Never drop DataStream entries — that leaves clients mid-reassembly and can throw.
                 const int maxReliableQueue = 384;   // local 2026-11-14: was 96 - big fights dropped reliables (desync)
                 trimReliableQueue(stream, maxReliableQueue);
-                if (stream.reliableQueue.Count >= maxReliableQueue)
+                // (2026-12-04) a packet with a completion callback (the zone-entry state) is never refused - a lost
+                // callback left the player on the load screen for good
+                if (stream.reliableQueue.Count >= maxReliableQueue && completionCallback == null)
                 {
                     Log.write(TLog.Warning,
                         "Reliable queue full (DataStreams preserved); dropping new reliable type={0} for {1}",
@@ -810,7 +813,7 @@ namespace InfServer.Protocol
                 int dropIdx = -1;
                 for (int i = 0; i < items.Count; i++)
                 {
-                    if (items[i].dataStream == null)
+                    if (items[i].dataStream == null && !items[i].HasCallback)
                     {
                         dropIdx = i;
                         break;

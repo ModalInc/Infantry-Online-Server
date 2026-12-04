@@ -367,9 +367,15 @@ namespace InfServer.Game
             var serverEntry = _server.SilencedPlayers.FirstOrDefault(sp => sp.Alias.ToLower() == player._alias.ToLower());
 
             //Initialize the player's state
-            Helpers.Player_StateInit(player,
-                delegate()
+            // (2026-12-04) the finish (EnterArena) runs on the arena thread, once - it ran inside the network thread's
+            // reliable-confirm under the client lock, racing poll(); a throw there kept the player on the load screen.
+            // A 15 s watchdog finishes it if the confirm never comes.
+            Action finishEntry = null;
+            finishEntry = delegate()
                 {
+                    if (player._bIngame || player._arena != this || player._client == null || player._client._bDestroyed)
+                        return;
+                    _pendingEntries.Remove(player);
                     //Check for stealthing/cloaking mods first
                     //Note: this is for the stealthed person entering
                     if (!player.IsStealth)
@@ -387,8 +393,9 @@ namespace InfServer.Game
                         }
                     }
 
-                    //Consider him loaded!
-                    player.spec();
+                    //Consider him loaded! (a failed spec must never keep him on the load screen)
+                    try { player.spec(); }
+                    catch (Exception ex) { Log.write(TLog.Exception, "newPlayer: spec() failed for {0}: {1}", player, ex); }
                     player.setIngame();
 
                     // Soft-mimic roster AFTER EnterArena, streamed in small batches so the
@@ -427,8 +434,36 @@ namespace InfServer.Game
                     {
                         player.sendMessage(-1, "Stealth is ON");
                     }
+                };
+            _pendingEntries[player] = Environment.TickCount + 15000;
+            _pendingEntryFinish[player] = finishEntry;
+            Helpers.Player_StateInit(player, delegate() { handleEvent(delegate(Arena a) { finishEntry(); }); });
+        }
+
+        /// <summary>(2026-12-04) players still on the load screen: their deadline and their entry finish.</summary>
+        readonly Dictionary<Player, int> _pendingEntries = new Dictionary<Player, int>();
+        readonly Dictionary<Player, Action> _pendingEntryFinish = new Dictionary<Player, Action>();
+
+        /// <summary>Arena thread: a player whose entry never finished within 15 s is finished now.</summary>
+        void PollPendingEntries(int now)
+        {
+            if (_pendingEntryFinish.Count == 0)
+                return;
+            foreach (Player p in _pendingEntryFinish.Keys.ToList())
+            {
+                int due;
+                Action fin = _pendingEntryFinish[p];
+                if (p._bIngame || p._arena != this || p._client == null || p._client._bDestroyed || !_pendingEntries.TryGetValue(p, out due))
+                {
+                    _pendingEntries.Remove(p); _pendingEntryFinish.Remove(p);
+                    continue;
                 }
-            );
+                if (now - due < 0)
+                    continue;
+                _pendingEntries.Remove(p); _pendingEntryFinish.Remove(p);
+                Log.write(TLog.Warning, "Entry watchdog: {0} still loading after 15 s - finishing the entry.", p);
+                try { fin(); } catch (Exception ex) { Log.write(TLog.Exception, "Entry watchdog {0}: {1}", p, ex); }
+            }
         }
 
         /// <summary>

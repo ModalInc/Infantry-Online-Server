@@ -90,6 +90,8 @@ namespace InfServer.Script.GameType_Eol
         bool TryMuteBotsCommand(InfServer.Game.Player player, string command, string payload)
         {
             string c = (command ?? "").Trim().ToLowerInvariant(), a = (payload ?? "").Trim().ToLowerInvariant();
+            if (c == "mute" && (a == "kills" || a == "kill") || c == "mutekills")
+                return ToggleMuteKills(player);
             if (!(c == "mute" && (a == "bots" || a == "bot") || c == "mutebots"))
                 return false;
             if (player == null || string.IsNullOrEmpty(player._alias))
@@ -100,6 +102,30 @@ namespace InfServer.Script.GameType_Eol
             {
                 _botChatMuted.Add(player._alias);
                 player.sendMessage(0, "&Bot chat muted - no more bot talk in public chat. Squad team chat still works. (?mute bots to undo)");
+            }
+            return true;
+        }
+
+        /// <summary>(2026-12-04, owner: "?mute kills -> this ignores the bot vs bot deaths and kills which is very spammy")
+        /// players (by name, for the session) who hide the bot-vs-bot kill lines. Kills with a player in them still show.</summary>
+        static readonly HashSet<string> _botKillsMuted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        static bool BotKillsMuted(InfServer.Game.Player p)
+        {
+            return p != null && !string.IsNullOrEmpty(p._alias) && _botKillsMuted.Contains(p._alias);
+        }
+
+        bool ToggleMuteKills(InfServer.Game.Player player)
+        {
+            if (player == null || string.IsNullOrEmpty(player._alias))
+                return true;
+            InfServer.Game.Arena.BotVsBotKillfeedMuted = BotKillsMuted;
+            if (_botKillsMuted.Remove(player._alias))
+                player.sendMessage(0, "&Bot kill lines ON - you see bot vs bot kills again. (?mute kills to hide)");
+            else
+            {
+                _botKillsMuted.Add(player._alias);
+                player.sendMessage(0, "&Bot vs bot kill lines hidden. Kills with a player in them still show. (?mute kills to undo)");
             }
             return true;
         }

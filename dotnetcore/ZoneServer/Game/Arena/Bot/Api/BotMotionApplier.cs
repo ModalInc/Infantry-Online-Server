@@ -333,11 +333,6 @@ namespace InfServer.Bots
                 return false;
             // (2026-11-17, owner: "make sure all weapons respect the physics and laws") a gun whose charge-up moving cancels
             // only fires planted and charged, on every fire path (pirates included) - checked only once the target is in reach, so a bot never plants for nothing; and a gun with an energy cost needs it
-            if (!bot.StationaryFireGate(weapon, Environment.TickCount))
-                return false;
-            if (!bot.HasEnergyFor(weapon))
-                return false;
-
             int aimResult = weapon.getAimAngle(targetState);
 
             if (bot.MovementMode == BotMovementMode.Api)
@@ -345,7 +340,17 @@ namespace InfServer.Bots
             else
                 SetAim(steering, aimResult, true);
 
-            if (!weapon.isAimed(aimResult))
+            // (2026-12-04) a stand-still gun plants only once it is on target: it planted (froze 1.5-2.5 s) while still
+            // turning, fired nothing, moved, planted again - a stutter with no shots
+            int gateNow = Environment.TickCount;
+            bool aimed = weapon.isAimed(aimResult);
+            if (!aimed && weapon.RequiresStationaryFire && !(bot.IsPlanted(gateNow) && bot.PlantedItemId == weapon.ItemID))
+                return false;
+            if (!bot.StationaryFireGate(weapon, gateNow))
+                return false;
+            if (!bot.HasEnergyFor(weapon))
+                return false;
+            if (!aimed)
                 return false;
 
             if (freezeMs > 0)

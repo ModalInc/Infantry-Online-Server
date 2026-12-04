@@ -820,7 +820,7 @@ namespace InfServer.Script.GameType_Eol
                 "&Plus ONE of Maser, Heal or Recharge per team (only one of the three).",
                 "&Each team: ONE Flak or ONE AT turret (needs an FCU), on top of the 10-turret team cap.",
                 "&Structures, 1 each: FCU, Factory, Field Converter, TerraFormer Titanium, TerraFormer Tsolvy.",
-                "&Walls, each team: 30 Tier 1, 30 Tier 2, 30 Tier 3.",
+                "&Walls, each team: 15 Tier 1, 15 Tier 2, 15 Tier 3.",
             };
             _arena.setTicker(0, 2, 0, "");
             if (_arena.BotActionModule != null)
@@ -4873,8 +4873,10 @@ namespace InfServer.Script.GameType_Eol
                 p.BonusPoints += pointReward;
                 // (2026-11-15) the reward never showed: cash/xp were changed on the server only - send them to the client
                 p.syncState();
-                QueueKothVictoryPlayerNotify(p,
-                    String.Format("Your Personal Reward: Points={0} Cash={1} Experience={2}", pointReward, cashReward, experienceReward));
+                // (2026-12-04, owner: "1 team member did not receive koth reward but another did") sent now: the paced KOTH
+                // end queue (1 line / 90 ms behind the crown resyncs) was wiped by Game.End/Reset before late players got it
+                p.sendMessage(0, String.Format("Your Personal Reward: Points={0} Cash={1} Experience={2}", pointReward, cashReward, experienceReward));
+                Log.write(TLog.Normal, "[Eol] KOTH paid {0}: cash {1} exp {2}.", p._alias, cashReward, experienceReward);
                 rewardedPlayers++;
             }
 

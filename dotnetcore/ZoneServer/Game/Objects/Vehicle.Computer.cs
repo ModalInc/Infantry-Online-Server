@@ -502,6 +502,25 @@ namespace InfServer.Game
         {
             if (_arena == null || s.Proj == null)
                 return;
+
+            // (2026-12-04, owner: "maser turret does not hurt bots") a maser is a beam that passes walls: no wall check,
+            // and a shot that reaches the bot is a direct hit. As a 20 px "blast" it only hurt a bot when the lead landed
+            // dead centre - its outer damage (4) is under the bots' electronic armour (pirates ignore 6), so most shots did 0.
+            if (InfServer.Bots.BotWeaponUtil.IsWallPiercing(s.Proj))
+            {
+                Vehicle mt = s.Target;
+                if (mt == null || mt.IsDead || mt.bCondemned || mt._state == null)
+                    return;
+                int reach = Math.Max(10, mt._type != null ? (int)mt._type.PhysicalRadius : 10) + Math.Max(4, Helpers.getMaxBlastRadius(s.Proj));
+                double mdx = mt._state.positionX - s.ImpactX, mdy = mt._state.positionY - s.ImpactY;
+                if (mdx * mdx + mdy * mdy > (double)reach * reach)
+                    return;   // it moved - clean miss
+                if (mt is InfServer.Bots.Bot masered)
+                    masered.NoteHurtBy(this);
+                mt.applyBotHit(s.Proj);
+                return;
+            }
+
             // stopped by a wall on the way (it flies over low green / yellow physics only, like a bot's shots)
             if (!InfServer.Bots.BotCombat.ShotLineClear(_arena, InfServer.Bots.BotCombat.DefaultFireHeight, s.FromX, s.FromY, s.ImpactX, s.ImpactY))
                 return;
