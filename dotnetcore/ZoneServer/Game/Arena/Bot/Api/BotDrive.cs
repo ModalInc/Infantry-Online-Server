@@ -260,7 +260,9 @@ namespace InfServer.Bots
 
             float cf = bot._combatDriveCommitF;
             float cs = bot._combatDriveCommitS;
-            if (bot._combatDriveCommitTick == 0)
+            // (2026-12-04) a combat drive not used for 300 ms+ starts fresh: easing from a stale value (backing off /
+            // strafing seconds ago) made a bot crawl or back up for ~1 s before charging
+            if (bot._combatDriveCommitTick == 0 || now - bot._combatDriveCommitTick > 300)
             {
                 cf = targetF;
                 cs = targetS;

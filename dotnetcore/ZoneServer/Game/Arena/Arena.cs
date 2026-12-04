@@ -759,6 +759,7 @@ namespace InfServer.Game
 
                 // Pace bot killfeed every poll (25ms gate inside); death FX is sent immediately on kill.
                 DrainBotDeathNetQueue(now);
+                PollPendingEntries(now);   // (2026-12-04) nobody stays on the load screen
                 DrainPendingNamelistLeaves(now);   // bots that died for good leave after their death animation
 
                 bool bMinor = (now - _tickLastMinorPoll) >= 1000;

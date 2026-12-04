@@ -17,7 +17,12 @@ namespace InfServer.Game
             public Team deadTeam;
             public string botName;
             public string killerName;
+            public bool botVsBot;   // no player in it (bot / alien / pirate on bot) - ?mute kills hides these
         }
+
+        /// <summary>(2026-12-04, owner: "?mute kills -> this ignores the bot vs bot deaths and kills which is very spammy")
+        /// set by the zone script: true = this player muted the bot-vs-bot kill lines.</summary>
+        public static Func<Player, bool> BotVsBotKillfeedMuted;
 
         readonly Dictionary<Bot, Bot> _lastBotDamagerByVictim = new Dictionary<Bot, Bot>();
         readonly Queue<BotDeathKillfeedEvent> _botDeathKillfeedQueue = new Queue<BotDeathKillfeedEvent>(256);
@@ -126,6 +131,9 @@ namespace InfServer.Game
                 deadTeam = dead._team,
                 botName = BotNameModule.GetKillfeedName(dead),
                 killerName = KillerNameFor(dead, killer, killerBot),
+                // a player's kill, or a kill by a turret / vehicle (players build those) is not bot-vs-bot
+                botVsBot = killer == null && !(dead.LastHurtBy is Player)
+                    && (killerBot != null || dead.LastHurtBy == null || dead.LastHurtBy is Bot),
             });
 
             int now = Environment.TickCount;
@@ -257,11 +265,19 @@ namespace InfServer.Game
             while (budget-- > 0 && _botDeathKillfeedQueue.Count > 0)
             {
                 BotDeathKillfeedEvent ev = _botDeathKillfeedQueue.Dequeue();
+                Func<Player, bool> muted = ev.botVsBot ? BotVsBotKillfeedMuted : null;
 
                 foreach (Player p in Players)
                 {
                     if (p == null)
                         continue;
+                    if (muted != null)
+                    {
+                        bool skip = false;
+                        try { skip = muted(p); } catch { }
+                        if (skip)
+                            continue;
+                    }
                     byte color = (ev.deadTeam != null && ev.deadTeam == p._team) ? (byte)4 : (byte)0;
                     p.triggerMessage(color, 500, string.Format("{0} killed by {1}", ev.botName, ev.killerName));
                 }

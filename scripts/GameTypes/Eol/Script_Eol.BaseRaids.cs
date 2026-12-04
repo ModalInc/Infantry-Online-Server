@@ -403,6 +403,9 @@ namespace InfServer.Script.GameType_Eol
                 if (b == null || b.IsDead || b.bCondemned || b._state == null)
                 {   // the thief is down: the flag lies where it fell
                     _stolen.Remove(fs);
+                    // (2026-12-04, owner: "it told him there is 5 flags at the base ... but there was in fact 8") it stayed the
+                    // bots' flag, so it never counted for the team ("your flag lies at ..."): it is theirs again
+                    GiveStolenFlagBack(fs, s.From);
                     SendFlagState(fs);
                     where = Helpers.posToLetterCoord(fs.posX, fs.posY);
                     s.From?.sendArenaMessage(string.Format("&The thief is down: your {0} lies at {1}.", fs.flag.GeneralData.Name, where), 0);
@@ -419,6 +422,11 @@ namespace InfServer.Script.GameType_Eol
                 {
                     if (there) { fs.posX = s.Drop.positionX; fs.posY = s.Drop.positionY; }
                     _stolen.Remove(fs);
+                    // (2026-12-04) dumped still inside the base (a stuck thief, or no drop spot found = the HQ): still theirs
+                    BaseRaid br;
+                    if (s.From != null && _raids.TryGetValue(s.From, out br) && br.Base != null
+                        && Helpers.distanceTo(fs.posX, fs.posY, br.Base.positionX, br.Base.positionY) < RaidDropMinFromBaseRaw)
+                        GiveStolenFlagBack(fs, s.From);
                     SendFlagState(fs);
                     where = Helpers.posToLetterCoord(fs.posX, fs.posY);
                     s.From?.sendArenaMessage(string.Format("&Your {0} was dumped at {1}. Go get it back!", fs.flag.GeneralData.Name, where), 0);
@@ -433,6 +441,15 @@ namespace InfServer.Script.GameType_Eol
                     SendFlagState(fs);
                 }
             }
+        }
+
+        /// <summary>A stolen roamer flag back to the robbed team (it lies on the ground, nobody carries it).</summary>
+        static void GiveStolenFlagBack(Arena.FlagState fs, Team from)
+        {
+            if (fs == null || from == null || from.ActivePlayerCount == 0 || fs.carrier != null || fs.team == from)
+                return;
+            fs.oldTeam = fs.team;
+            fs.team = from;
         }
 
         void SendFlagState(Arena.FlagState fs)
