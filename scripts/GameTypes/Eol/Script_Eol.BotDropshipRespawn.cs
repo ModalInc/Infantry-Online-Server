@@ -285,6 +285,11 @@ namespace InfServer.Script.GameType_Eol
                 // (2026-12-01, owner: "if there is a HQ in the team, i want all the bots to respawn there by default ...
                 // players can still @ home or @ nme to make them teleport to them ... this will help basing") a team with a
                 // live HQ gets its bots back round that HQ; no HQ = the dropship as before
+                // (2026-12-04, owner: "the squad ALWAYS listens ... they must teleport to them") a bot that was dead when its
+                // player said @ comes back beside that player (for a minute after the call), not at the HQ
+                Helpers.ObjectState called = SquadRecentCallRespawnSpot(bot);
+                if (called != null)
+                    return called;
                 Helpers.ObjectState atHq = TryTeamHqRespawnSpot(bot._team, bot._state);
                 if (atHq != null)
                     return atHq;

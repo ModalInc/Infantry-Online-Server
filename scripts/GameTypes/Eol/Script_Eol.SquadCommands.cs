@@ -106,7 +106,51 @@ namespace InfServer.Script.GameType_Eol
         static Script_Eol _chatScript;
         static bool _chatHooked;
 
-        readonly Dictionary<InfServer.Game.Player, int> _squadOrderNext = new Dictionary<InfServer.Game.Player, int>();
+        readonly Dictionary<InfServer.Game.Player, int> _squadOrderNext = new Dictionary<InfServer.Game.Player, int>();   // (H only since 2026-12-04)
+
+        /// <summary>(2026-12-04) bots that were dead when "@" was said come to the caller when they respawn, this long after.</summary>
+        const int SquadCallRespawnMs = 60000;
+        readonly Dictionary<Team, SquadCall> _squadRecentCall = new Dictionary<Team, SquadCall>();
+
+        /// <summary>A squad bot respawning within a minute of an "@" (not "@ home"): beside the caller, if he's out in the field.</summary>
+        Helpers.ObjectState SquadRecentCallRespawnSpot(Bots.Bot bot)
+        {
+            Team t = bot?._team;
+            SquadCall c;
+            if (t == null || _arena == null || !_squadRecentCall.TryGetValue(t, out c))
+                return null;
+            InfServer.Game.Player p = c.Player;
+            if (Environment.TickCount - c.Until >= 0 || p == null || p._team != t || p.IsDead || p.IsSpectator || p._arena != _arena || p._state == null)
+            {
+                _squadRecentCall.Remove(t);
+                return null;
+            }
+            if (_squadDefend.ContainsKey(t))
+                return null;   // @ home: they respawn at the HQ / the defended spot
+            if (_eol != null && _eol.IsInPioneerDropshipSafeZone(p._state.positionX, p._state.positionY))
+                return null;
+            if (!InPlayArea(p._state.positionX, p._state.positionY, 0) || InSummonSafeZone(p._state.positionX, p._state.positionY))
+                return null;
+            return SquadLandingSpot(bot, p);
+        }
+
+        /// <summary>(2026-12-04, owner: "the HQ was killed and the bots kept spawning on the HQ. please make sure that does not
+        /// happen") "@ home" made a squad respawn at the spot it defends (usually its HQ) until someone changed it - even with the
+        /// HQ gone. A team HQ dying ends a DEFEND task held near it: the bots go back to the player / dropship rule.</summary>
+        void OnSquadHqDestroyed(Vehicle dead)
+        {
+            if (dead == null || dead._team == null || dead._state == null || !IsAnyHqVeh(dead))
+                return;
+            Team t = dead._team;
+            SquadDefend d;
+            if (!_squadDefend.TryGetValue(t, out d))
+                return;
+            if (Helpers.distanceTo(d.X, d.Y, dead._state.positionX, dead._state.positionY) > 1200)
+                return;   // they defend somewhere else
+            _squadDefend.Remove(t);
+            SquadTeamSay(t, "Our HQ is down! Task: ATTACK - we come back beside you or in the dropship now. Say @ home to defend again.");
+            Log.write(TLog.Normal, "[Eol] {0}: HQ destroyed - squad DEFEND task ended.", t._name);
+        }
 
         struct PendingSuitWarp
         {
@@ -251,10 +295,14 @@ namespace InfServer.Script.GameType_Eol
             string t = msg.Trim().ToLowerInvariant();
             if (t.StartsWith("@"))
             {
-                string rest = t.Substring(1).Trim();
-                if (rest == "home" || rest == "base" || rest == "def" || rest == "defend")
+                // (2026-12-04) lenient: "@home!", "@ nme pls", "@ me now", "@@" all count (first word decides)
+                string rest = t.Substring(1).Trim().TrimStart('@').Trim();
+                string[] words = rest.Split(new[] { ' ', '!', '.', ',', '?' }, StringSplitOptions.RemoveEmptyEntries);
+                string first = words.Length > 0 ? words[0] : "";
+                if (first == "home" || first == "base" || first == "def" || first == "defend" || first == "hq")
                     return OrderDefendHere;
-                return rest.Length == 0 || rest == "me" || rest == "nme" || rest == "pls" ? OrderToMe : 0;
+                return first.Length == 0 || first == "me" || first == "nme" || first == "enemy" || first == "pls" || first == "plz"
+                    || first == "here" || first == "now" || first == "attack" ? OrderToMe : 0;
             }
             if (OnlyLetter(t, 's') || t == "sum home" || t == "summon home" || t == "s me")
                 return OrderHome;
@@ -360,11 +408,8 @@ namespace InfServer.Script.GameType_Eol
                 return;
             }
 
-            if (_squadOrderNext.TryGetValue(player, out next) && now - next < 0)
-            {
-                player.sendMessage(-1, String.Format("Squad: wait {0} s.", (next - now + 999) / 1000));
-                return;
-            }
+            // (2026-12-04, owner: "make sure the squad ALWAYS listens to the person commanding them ... everytime without fail")
+            // no shared 10 s timer across orders any more (an @ blocked the next H / S): each order has only its own timer
 
             bool inField = !(_eol != null && _eol.IsInPioneerDropshipSafeZone(player._state.positionX, player._state.positionY))
                 && InPlayArea(player._state.positionX, player._state.positionY, 0);
@@ -374,6 +419,11 @@ namespace InfServer.Script.GameType_Eol
 
             if (order == OrderHeal)
             {
+                if (_squadOrderNext.TryGetValue(player, out next) && now - next < 0)
+                {
+                    player.sendMessage(-1, String.Format("Squad: the medics are already on you - again in {0} s.", (next - now + 999) / 1000));
+                    return;
+                }
                 if (!inField)
                 {
                     player.sendMessage(-1, "Squad: get out into the field first.");
@@ -409,8 +459,20 @@ namespace InfServer.Script.GameType_Eol
                 }
                 int tnext;
                 if (_squadToMeNext.TryGetValue(player, out tnext) && now - tnext < 0)
-                {
-                    player.sendMessage(-1, String.Format("Squad: we can come to you again in {0} s.", (tnext - now + 999) / 1000));
+                {   // (2026-12-04) the teleport waits out its 45 s, but the order itself is always taken
+                    _squadLastCaller[team] = player;
+                    _squadFollow.Remove(team);
+                    _squadRecentCall[team] = new SquadCall { Player = player, Until = now + SquadCallRespawnMs };
+                    if (order == OrderDefendHere)
+                    {
+                        _squadDefend[team] = new SquadDefend { X = player._state.positionX, Y = player._state.positionY, Until = now + SquadDefendMs };
+                        SquadTeamSay(team, String.Format("Task: DEFEND here, near {0}. Teleport ready again in {1} s - we're making our way.", player._alias, (tnext - now + 999) / 1000));
+                    }
+                    else
+                    {
+                        _squadDefend.Remove(team);
+                        SquadTeamSay(team, String.Format("Task: ATTACK with {0}. Teleport ready again in {1} s - we're making our way.", player._alias, (tnext - now + 999) / 1000));
+                    }
                     return;
                 }
                 List<RoamingAttacker> all = EliteSquadMembers(team);
@@ -429,8 +491,8 @@ namespace InfServer.Script.GameType_Eol
                     _pendingSuitWarps.Add(new PendingSuitWarp { Bot = b, To = player, Due = now + SquadToMeDelayMs + i * 450 + _arena._rand.Next(300) });
                     i++;
                 }
-                _squadOrderNext[player] = now + SquadOrderCooldownMs;
                 _squadToMeNext[player] = now + SquadToMeCooldownMs;   // (owner: "only every 30 seconds to avoid spam")
+                _squadRecentCall[team] = new SquadCall { Player = player, Until = now + SquadCallRespawnMs };   // dead ones come too
                 _squadLastCaller[team] = player;   // (2026-12-03) no HQ: the squad's dead bots come back to this player
                 _squadFollow.Remove(team);
                 if (order == OrderDefendHere)
@@ -474,7 +536,6 @@ namespace InfServer.Script.GameType_Eol
             }
             _pendingSummons.RemoveAll(s => s.Player == player);
             _pendingSummons.Add(new PendingSummon { Player = player, Order = order, Due = now + SquadSummonDelayMs });
-            _squadOrderNext[player] = now + SquadOrderCooldownMs;
             _squadSummonMeNext[player] = now + SquadSummonMeCooldownMs;
             player.sendMessage(0, "&Squad: summoning you in 3 s...");
         }

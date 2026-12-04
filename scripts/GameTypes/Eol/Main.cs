@@ -7613,6 +7613,8 @@ namespace InfServer.Script.GameType_Eol
         {
             if (OnSwarmNestDeath(dead, killer))
                 return true;   // the Alien Swarm's nest (Script_Eol.AlienSwarm.cs)
+            try { OnSquadHqDestroyed(dead); }   // (2026-12-04) the squad stops respawning at the dead HQ's spot
+            catch (Exception ex) { Log.write(TLog.Warning, "[Eol] squad HQ death: " + ex.Message); }
 
             //Did they just kill an HQ?!
             if (IsHqVehId(dead._type.Id))
