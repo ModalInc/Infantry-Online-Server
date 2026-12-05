@@ -810,10 +810,39 @@ namespace InfServer.Game
             _botNamelistAdvertisedIds.Add(bot._id);
         }
 
+        /// <summary>
+        /// (2026-12-06, owner: "if the harrier dies ... both parent and child die for vehicle") before any client is told a
+        /// bot LEFT: it gets out of its seat, and its child vehicles (a Harrier's turret) and whoever sits in them go first.
+        /// A turret whose gunner or parent the game no longer knows crashed the game clients (FreeInfantry.exe+0x6ec03, a
+        /// null player in the vehicle pass of an explosion). Never touches the child list itself (a parent's destroy may be
+        /// walking it); condemned children are skipped, so this is a no-op on the normal death / destroy paths.
+        /// </summary>
+        void DetachBotBeforeLeave(Bot bot)
+        {
+            if (bot == null)
+                return;
+            try
+            {
+                if (bot.SeatVehicle != null)
+                    bot.SeatVehicle = null;
+                if (bot._childs != null && bot._childs.Count > 0)
+                    foreach (Vehicle child in bot._childs.ToArray())
+                    {
+                        if (child == null || child.bCondemned)
+                            continue;
+                        if (child.SeatedBot != null)
+                            child.SeatedBot.SeatVehicle = null;
+                        child.destroy(false, true);
+                    }
+            }
+            catch (Exception ex) { Log.write(TLog.Warning, "Bot {0}: detach before leave: {1}", bot._id, ex.Message); }
+        }
+
         void broadcastBotNamelistLeave(Bot bot)
         {
             if (bot == null)
                 return;
+            DetachBotBeforeLeave(bot);
             broadcastBotNamelistLeaveWireId(bot._id);
             _botNamelistAdvertisedIds.Remove(bot._id);
         }
@@ -1111,6 +1140,7 @@ namespace InfServer.Game
         {
             if (player?._client == null || bot == null)
                 return;
+            bot.UnseatOnClient(player);   // (2026-12-06: out of its seat on this client before it leaves it)
             SC_PlayerLeave leavePacket = new SC_PlayerLeave();
             leavePacket.playerID = bot._id;
             player._client.sendReliable(leavePacket);
@@ -1246,6 +1276,7 @@ namespace InfServer.Game
             if (bot == null)
                 return;
 
+            DetachBotBeforeLeave(bot);   // (2026-12-06: out of seats, children gone - before the leave)
             // Player-style pose uses bot._id as a player entity; always leave it.
             broadcastBotNamelistLeaveWireId(bot._id);
             _botNamelistAdvertisedIds.Remove(bot._id);

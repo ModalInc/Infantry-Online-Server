@@ -624,7 +624,7 @@ namespace InfServer.Script.GameType_Eol
         public const int PirateRaidMaxConcurrentAlive = 10;   // (2026-11-16, owner) max 10 per team (was 20)
 
         /// <summary>Max concurrent defense combat bots per team (Captain + Engineer + BasicDefense).</summary>
-        public const int EolMaxConcurrentBaseDefenseBots = 8;   // (2026-12-05, owner: "reduce bot bases from 10 to 8"; was 10, before that 20)
+        public const int EolMaxConcurrentBaseDefenseBots = 7;   // (2026-12-06, owner: "drop the bot bases down to 7 from 8"; 2026-12-05: 10 to 8; before that 20)
         /// <summary>Three reinforcement waves of up to <see cref="PirateRaidMaxConcurrentAlive"/> concurrent (same cadence idea as alien wave).</summary>
         public const int PirateRaidSpawnBatchCount = 3;
         /// <summary>After all <see cref="PirateRaidTotalSpawns"/> grunts have been spawned and eliminated, raid cleanup runs.</summary>
