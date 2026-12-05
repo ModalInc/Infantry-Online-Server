@@ -174,7 +174,7 @@ namespace InfServer.Script.GameType_Eol
 
             // (2026-11-26, owner: "if it gets stuck it should go back to driving path") a stuck Harrier leaves the fight and
             // drives back to its route (Script_Eol.HarrierCrew.cs)
-            Helpers.ObjectState unstick = _baseScript.HarrierUnstickGoal(this, now);
+            Helpers.ObjectState unstick = _baseScript.HarrierUnstickGoal(this, now) ?? _baseScript.TankUnstickGoal(this, now);   // (2026-12-05: + tanks)
             if (unstick != null)
             {
                 ClearActivePlayerTarget();
@@ -228,7 +228,10 @@ namespace InfServer.Script.GameType_Eol
                     ClearActivePlayerTarget();   // (it picked something too far from the player / guard spot: stay)
                 InLiveCombat = _target != null || InLiveCombat;
                 if (InLiveCombat)
+                {
+                    _baseScript.NoteTankCombat(this, now);   // (2026-12-05) a tank stays in a fight while there's action
                     return base.poll();
+                }
                 // (2026-11-18) helping but no shot yet (no line of sight): run at the fight until it can shoot
                 Helpers.ObjectState fight;
                 if (assist && _baseScript.TryGetCombatCallFightSpot(_team, this, now, out fight)
@@ -283,7 +286,7 @@ namespace InfServer.Script.GameType_Eol
             }
 
             // (2026-11-26, owner drew them) a Low Life Thugs Harrier out of a fight drives its sector's route, looking for people
-            Helpers.ObjectState route = _baseScript.HarrierRouteGoal(this, now);
+            Helpers.ObjectState route = _baseScript.HarrierRouteGoal(this, now) ?? _baseScript.TankRouteGoal(this, now);   // (2026-12-05: + the tanks, on the owner's vehicle paths)
             if (route != null)
             {
                 if (EolHqPatrol.IsOpenForBot(this, route.positionX, route.positionY) && _baseScript.WideLineClearFor(this, route))

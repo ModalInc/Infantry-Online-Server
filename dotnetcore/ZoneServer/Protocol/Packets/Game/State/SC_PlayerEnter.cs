@@ -97,7 +97,7 @@ namespace InfServer.Protocol
 					Write("", 32);
 
 					Write(bot._id);
-					Write((ushort)bot._type.Id);
+					Write((ushort)(bot.WireBaseTypeId != 0 ? bot.WireBaseTypeId : bot._type.Id));   // (2026-12-05) a seated driver: its crew class
 					Write(bot._team != null ? bot._team._id : (short)0);
 					Write((UInt32)new Random().Next());
 					// Must be true: client PlayerEnter creates an inhabited hull only when

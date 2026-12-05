@@ -2102,6 +2102,8 @@ namespace InfServer.Script.GameType_Eol
                 return true;
 
             PruneExpiredCombatCalls(now);
+            // (2026-12-05) the alien swarm and the pirate raiders hit turrets and vehicles for real (EolBotBrain.OnBotShotFired)
+            if (EolBotBrain.HitsMachinesHard == null) EolBotBrain.HitsMachinesHard = b => b != null && IsSwarmTeam(b._team);
             if (now - _tickBotBrainPoll >= 250) { _tickBotBrainPoll = now; EolBotBrain.PollAll(now, _arena); }  // local: retreat/heal
             if (_playAreaFn == null)
                 _playAreaFn = (px, py) => InPlayArea(px, py, 150);
@@ -6804,7 +6806,7 @@ namespace InfServer.Script.GameType_Eol
             if (queenDied)
                 OnSwarmNestDeath(dead, killer);
             // (2026-11-18) a vehicle-squad bot's vehicle destroyed: its rider goes on foot - no kill reward for the vehicle
-            bool vehicleLost = !queenDied && (OnVehicleSquadVehicleLost(dead) || OnHarrierLost(dead));   // (2026-11-26: + a Harrier - its crew gets out)
+            bool vehicleLost = !queenDied && (OnVehicleSquadVehicleLost(dead) || OnHarrierLost(dead) || OnTankLost(dead));   // (2026-11-26: + a Harrier - its crew gets out)
             if (!queenDied && !vehicleLost && killer != null && dead != null && dead._team != killer._team)
             {
                 calculateBotKillRewards(dead, killer);
@@ -6952,7 +6954,9 @@ namespace InfServer.Script.GameType_Eol
         {
             string cmd = command.ToLowerInvariant();
             if (TrySectorModCommand(player, cmd, payload))
-                return true;   // (2026-11-21) *sector a|b|c - Script_Eol.SectorVote.cs
+                return true;
+            if (TryTankModCommand(player, cmd, payload))
+                return true;   // (2026-12-05) *tanks [off] - Script_Eol.TankCrews.cs   // (2026-11-21) *sector a|b|c - Script_Eol.SectorVote.cs
             if (cmd.Equals("joinroster"))
             {   // (2026-11-28) *joinroster [N|all]: bot rows sent during a joiner's game-state download (rest stream after)
                 if (!IsEolModerator(player))

@@ -20,9 +20,11 @@ namespace InfServer.Script.GameType_Eol
     /// </summary>
     public partial class AlienHorde : Bot
     {
-        const int QueenLeashRaw = 360;
-        const int QueenBackRaw = 160;
-        const int QueenWanderRaw = 220;
+        // (2026-12-05, owner: "make the pirate raiders and alien swarm not so chained to their spawn location ... act as
+        // patrol really in the area") the boss roams a much bigger area (was 360 / 160 / 220)
+        const int QueenLeashRaw = 1100;
+        const int QueenBackRaw = 500;
+        const int QueenWanderRaw = 800;
         const int QueenRegenMs = 2000;
         const int QueenRegenHp = 10;
 

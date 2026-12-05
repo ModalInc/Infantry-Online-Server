@@ -186,6 +186,8 @@ namespace InfServer.Script.GameType_Eol
             // (2026-12-02) the squad's anti-vehicle launcher (VLAW): a few rockets a life, only at vehicles
             public WeaponController AntiVehicle;
             public int AntiVehicleLeft, NextAntiVehicle;
+            // (2026-12-05) the anti-air gun (flak / the aliens' SlimeSquirt): fired only at something flying
+            public WeaponController AntiAir;
             // (2026-11-17) the third gun (melee / laser / sonic / shotgun) and its burst window
             public WeaponController Misc;
             public object DrainTarget; public int DrainUntil;   // (2026-11-18) the sidearm's energy-drain opener
@@ -387,6 +389,40 @@ namespace InfServer.Script.GameType_Eol
             m.AntiVehicle = launcher;
             m.AntiVehicleLeft = launcher != null ? AntiVehicleShots : 0;
             m.NextAntiVehicle = 0;
+        }
+
+        /// <summary>(2026-12-05, owner: "in the 6 man squad team atleast 1 person has a flak gun to shoot when there is a flying
+        /// vehicle. i.e a pack or a atlas" / pirate raiders 3 / alien swarm 3 with "that green goo type thing that flys up in
+        /// the air") the bot's anti-air gun: fired whenever its target is flying, never at anything on the ground.</summary>
+        public static void SetAntiAir(Bot b, WeaponController gun)
+        {
+            if (b != null) Get(b).AntiAir = gun;
+        }
+
+        public static bool HasAntiAir(Bot b)
+        {
+            return b != null && Get(b).AntiAir != null;
+        }
+
+        /// <summary>Flying vehicles: the packs and boards, the Atlas, the Harriers.</summary>
+        static readonly HashSet<int> AirVehicleIds = new HashSet<int> { 106, 107, 108, 109, 114, 116, 120, 131, 121, 126, 122 };
+
+        /// <summary>Is this target in (or on) something flying?</summary>
+        static bool IsAirTarget(object target)
+        {
+            Vehicle v = null;
+            Player p = target as Player;
+            if (p != null)
+            {
+                v = p._occupiedVehicle != null && p._occupiedVehicle != p._baseVehicle ? p._occupiedVehicle : null;
+                if (v != null && v._parent != null)
+                    v = v._parent;   // a gunner seat: the vehicle it's on
+            }
+            else
+                v = target as Bot;
+            if (v == null || v._type == null)
+                return false;
+            return AirVehicleIds.Contains(v._type.Id) || (v._state != null && v._state.positionZ >= 14 && v._type.Weight >= AntiVehicleMinWeight);
         }
 
         public static bool HasAntiVehicle(Bot b)
@@ -1033,6 +1069,18 @@ namespace InfServer.Script.GameType_Eol
             Mind xm = Get(self);
             int xnow = Environment.TickCount;
 
+            // (2026-12-05) anti-air: flak (or SlimeSquirt) at anything flying, as often as the gun allows
+            if (xm.AntiAir != null && IsAirTarget(target) && xm.AntiAir.ableToFire() && self.CanFireWeaponNow(xm.AntiAir))
+            {
+                int aReach = BotWeaponUtil.GetCombatRangeRaw(xm.AntiAir.ItemID != 0 ? AssetManager.Manager?.getItemByID(xm.AntiAir.ItemID) : null);
+                if ((aReach <= 0 || dist <= BotCombat.MaxFireDistance(aReach, false))
+                    && BotCombat.TryAimAndFire(self, xm.AntiAir, dest, requireLineOfSight: true, freezeMs: 0))
+                {
+                    _fFired++;
+                    return;
+                }
+            }
+
             // (2026-12-02) anti-vehicle rockets: only at a target in / on a vehicle, a couple of seconds apart, 2 a life
             if (xm.AntiVehicle != null && xm.AntiVehicleLeft > 0 && xnow - xm.NextAntiVehicle >= 0 && IsVehicleTarget(target)
                 && xm.AntiVehicle.ableToFire() && self.CanFireWeaponNow(xm.AntiVehicle))
@@ -1096,7 +1144,7 @@ namespace InfServer.Script.GameType_Eol
             // misc / melee) that is waiting out the switch pause stays the choice until it has fired - the rotation changing its
             // mind meanwhile would only waste the pause (grenade and opener have their own paths above)
             WeaponController held = self.HeldWeapon;
-            if (self.HeldWeaponPending && held != null && !ReferenceEquals(held, gun) && !ReferenceEquals(held, xm.Grenade) && !ReferenceEquals(held, xm.Opener) && !ReferenceEquals(held, xm.AntiVehicle)
+            if (self.HeldWeaponPending && held != null && !ReferenceEquals(held, gun) && !ReferenceEquals(held, xm.Grenade) && !ReferenceEquals(held, xm.Opener) && !ReferenceEquals(held, xm.AntiVehicle) && !ReferenceEquals(held, xm.AntiAir)
                 && (ReferenceEquals(held, self._weaponClose) || ReferenceEquals(held, self._weaponFar) || ReferenceEquals(held, xm.Misc) || ReferenceEquals(held, xm.Melee))
                 && GunReaches(held, dist))
             {
@@ -1213,6 +1261,12 @@ namespace InfServer.Script.GameType_Eol
         /// A bot fired at something. If that something is an enemy bot, the shot lands with the shooter's accuracy
         /// (skill tier, falling off with distance) and does the weapon's real damage through the target's armour.
         /// </summary>
+        /// <summary>(2026-12-05, owner: "make sure the alien swarm and pirate raiders can damage auto turrets and vehicles") bots
+        /// whose hits on turrets and vehicles always land and always do real damage (MachineHitMin at least) - their guns
+        /// (spit, claws, pirate rifles) did 1 a hit through a turret's armour. Set by the script: the swarm teams.</summary>
+        public static Func<Bot, bool> HitsMachinesHard;
+        const int MachineHitMin = 8;
+
         static void OnBotShotFired(Bot shooter, WeaponController gun, Helpers.ObjectState targetState)
         {
             if (shooter == null || gun?.Projectile == null || targetState == null)
@@ -1269,6 +1323,29 @@ namespace InfServer.Script.GameType_Eol
             }
 
             _shotsAtBots++;
+            // a turret, or a vehicle (a Harrier, a tank's driver - anything bigger than a soldier): the swarm hits it for real
+            bool machine = hitVeh is Computer || (hitVeh._type != null && hitVeh._type.Weight >= AntiVehicleMinWeight);
+            bool hard = machine && HitsMachinesHard != null && HitsMachinesHard(shooter);
+            if (hard)
+            {
+                _hitsLanded++;
+                if (victim != null)
+                {
+                    victim.NoteHurtBy(shooter);
+                    shooter._arena?.NoteBotDamagedByBot(victim, shooter);
+                }
+                short before = hitVeh._state.health;
+                hitVeh.applyBotHit(gun.Projectile);
+                if (!hitVeh.IsDead && hitVeh._state.health > 0 && before - hitVeh._state.health < MachineHitMin && !hitVeh.IsDamageImmune)
+                {
+                    hitVeh._state.health = (short)Math.Max(0, before - MachineHitMin);
+                    if (hitVeh._state.health <= 0)
+                        hitVeh.kill(null, gun.Projectile.id);
+                }
+                if (hitVeh is Computer turretHard)
+                    turretHard._sendUpdate = true;
+                return;
+            }
             double acc = 0.6;
             try { if (shooter.Skill != null) acc = shooter.Skill.TierPick(0.45, 0.88); } catch { }
             acc *= Math.Max(0.4, 1.0 - dist / 1800.0);

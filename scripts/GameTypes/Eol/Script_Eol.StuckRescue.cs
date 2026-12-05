@@ -59,6 +59,9 @@ namespace InfServer.Script.GameType_Eol
                 // (Script_Eol.HarrierCrew.cs) - this one teleported it onto a team mate a second after that started
                 if (b._type != null && IsHarrierVeh(b._type.Id))
                     continue;
+                // (2026-12-05) a bot in a seat (gunner / driver) rides with its vehicle; a tank driver has its own rescue
+                if (b.SeatVehicle != null || b.RideOn != null)
+                    continue;
                 // (2026-11-26, owner: "the squad leader is having the summon animation spam") the idle assassin leader was
                 // teleported again and again by this rescue; assassins now always move (straight for the 30k)
                 if (IsBountyHunterBotTeam(b._team))

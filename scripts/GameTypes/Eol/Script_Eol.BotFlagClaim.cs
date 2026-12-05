@@ -295,8 +295,15 @@ namespace InfServer.Script.GameType_Eol
         /// Assign <paramref name="fs"/> to <paramref name="bot"/>._team via Arena claim path
         /// (SkillLogic / points / exp / class / pickup delay / range — same gates as players).
         /// </summary>
+        /// <summary>(2026-12-05, owner) only real players capture flags (the base raids still carry flags off - unowned).</summary>
+        public const bool BotsMayCaptureFlags = false;
+
         public bool TryBotClaimFlag(Bot bot, Arena.FlagState fs, bool force = false)
         {
+            // (2026-12-05, owner: "there was only 5 showing in the team list but there was actually 10. even in ?flags ...
+            // make it so bots cant capture flags ... only real players") bots never own a flag any more
+            if (!BotsMayCaptureFlags)
+                return false;
             if (_arena == null || bot == null || bot.IsDead || fs == null || !fs.bActive || bot._team == null)
                 return false;
             if (!IsManagedEolBotFactionTeam(bot._team))

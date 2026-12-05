@@ -372,8 +372,13 @@ namespace InfServer.Script.GameType_Eol
                 {
                     if (Helpers.distanceTo(b._state.positionX, b._state.positionY, fs.posX, fs.posY) > RaidStealRangeRaw)
                         continue;
-                    if (!_arena.flagClaimByBot(b, fs, true))
-                        continue;
+                    // (2026-12-05, owner: only real players capture flags) the thief carries it off with NO owner (it was the
+                        // bot's team's): the robbed team loses it, no bot team ever holds it, players take it as usual
+                    fs.oldTeam = fs.team;
+                    fs.team = null;
+                    fs.carrier = null;
+                    fs.lastOperation = Environment.TickCount;
+                    Helpers.Object_Flags(_arena.Players, fs);
                     Helpers.ObjectState drop = PickRaidDropSpot(r.Base);
                     _stolen[fs] = new StolenFlag { Fs = fs, Carrier = b, From = r.Target, Drop = drop, Since = now, LastSend = now, SentX = fs.posX, SentY = fs.posY };
                     string name = InfServer.Game.Modules.BotNameModule.GetDisplayName(b);
@@ -411,8 +416,8 @@ namespace InfServer.Script.GameType_Eol
                     s.From?.sendArenaMessage(string.Format("&The thief is down: your {0} lies at {1}.", fs.flag.GeneralData.Name, where), 0);
                     continue;
                 }
-                if (fs.team != b._team)
-                {   // someone else claimed it meanwhile
+                if (fs.team != null)
+                {   // someone claimed it meanwhile (2026-12-05: a stolen flag is carried with no owner)
                     _stolen.Remove(fs);
                     continue;
                 }

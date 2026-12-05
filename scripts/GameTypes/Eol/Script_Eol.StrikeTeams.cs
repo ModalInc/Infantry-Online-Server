@@ -281,7 +281,7 @@ namespace InfServer.Script.GameType_Eol
         /// <summary>Roaming squads players may join (pirate elite squad, vehicle squad, human squads).</summary>
         public bool IsJoinableSquadTeam(Team t)
         {
-            return t != null && IsRoamingSquadTeam(t) && !IsAssassinTeam(t) && !IsPirateRaidTeam(t) && !IsHarrierCrewTeam(t);   // (2026-11-26: nobody joins the Harrier crews)
+            return t != null && IsRoamingSquadTeam(t) && !IsAssassinTeam(t) && !IsPirateRaidTeam(t) && !IsHarrierCrewTeam(t) && !IsTankCrewTeam(t);   // (2026-11-26: nobody joins the Harrier crews - 2026-12-05: or the tank crews)
         }
 
         /// <summary>Players on a squad right now (not spectating).</summary>
@@ -521,6 +521,7 @@ namespace InfServer.Script.GameType_Eol
             {
                 ApplyHumanLoadout(bot, cls, team);
                 GiveSquadVlawIfShort(bot, team);   // (2026-12-02) 2 VLAW carriers per squad
+                GiveSquadFlakIfShort(bot, team);   // (2026-12-05) 1 flak gunner per squad (flying targets only)
             }
             if (viaDropship)
                 BeginDeploy(bot, now);

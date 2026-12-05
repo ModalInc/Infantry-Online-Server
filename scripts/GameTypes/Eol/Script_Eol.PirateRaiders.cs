@@ -161,6 +161,7 @@ namespace InfServer.Script.GameType_Eol
                 return false;
             p.SkillModeOverride = "veteran";   // (as the bugs)
             ApplyPirateGrenades(p);   // (their body's own pirate guns are equipped already, as the base pirates')
+            GiveSwarmAntiAirIfShort(p, p._team, pirates: true);   // (2026-12-05) 3 with Pirate Flak
             ApplyPirateToughness(p);
             EnableBotDropshipRespawn(p, 0);   // dies -> corpse -> back in the dropship, same raider
             if (_bots == null)

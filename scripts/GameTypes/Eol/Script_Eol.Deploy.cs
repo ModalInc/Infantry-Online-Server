@@ -317,6 +317,9 @@ namespace InfServer.Script.GameType_Eol
             at = HarrierCrewLandingFor(b);
             if (at != null)
                 return at;
+            at = TankCrewLandingFor(b);   // (2026-12-05) a tank crew: at its start area, where the Chief builds the vehicle
+            if (at != null)
+                return at;
 
             // (2026-11-26) a squad sent after a team's roamer flags: its staging spot near them
             at = RaidStageFor(b);
