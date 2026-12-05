@@ -22,9 +22,10 @@ namespace InfServer.Script.GameType_Eol
     {
         // (2026-12-05, owner: "make the pirate raiders and alien swarm not so chained to their spawn location ... act as
         // patrol really in the area") the boss roams a much bigger area (was 360 / 160 / 220)
-        const int QueenLeashRaw = 1100;
-        const int QueenBackRaw = 500;
-        const int QueenWanderRaw = 800;
+        // (2026-12-05, owner: "the commander/queen/king is the one that roams around more freely") its pack follows it now
+        const int QueenLeashRaw = 2200;
+        const int QueenBackRaw = 1200;
+        const int QueenWanderRaw = 1800;
         const int QueenRegenMs = 2000;
         const int QueenRegenHp = 10;
 
