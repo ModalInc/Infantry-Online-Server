@@ -343,6 +343,17 @@ namespace InfServer.Game
 
             //If we have a player, kick him out
             playerLeave(bRestoreBase);
+            // (2026-12-05, owner: "the zone crashed ... the vehicle dieing before the child") a bot sitting in this vehicle or
+            // one of its seats leaves it first - as a player does (playerLeave) - never removed with someone still in it
+            try
+            {
+                if (SeatedBot != null)
+                    SeatedBot.SeatVehicle = null;
+                foreach (Vehicle child in _childs)
+                    if (child != null && child.SeatedBot != null)
+                        child.SeatedBot.SeatVehicle = null;
+            }
+            catch (Exception ex) { Log.write(TLog.Warning, "Vehicle {0}: unseat before destroy: {1}", _id, ex.Message); }
 
             // Bot pop is maintained by Arena.lostBot / SyncBotsInArenaCount — do not
             // decrement a sticky counter here (condemn-before-destroy skipped this path).
@@ -766,6 +777,8 @@ namespace InfServer.Game
         /// the safe dropship to the portal.
         /// </summary>
         public int DamageImmuneUntilTick;
+        /// <summary>(2026-12-05) a bot sitting in this vehicle / seat (Bot.SeatVehicle) - taken out before the vehicle goes.</summary>
+        public InfServer.Bots.Bot SeatedBot;
 
         public bool IsDamageImmune
         {
