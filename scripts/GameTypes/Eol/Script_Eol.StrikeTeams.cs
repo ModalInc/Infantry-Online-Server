@@ -82,7 +82,8 @@ namespace InfServer.Script.GameType_Eol
         // ARE the classic public factions now - new players land on a team that already has bots
         static readonly string[] MixedTeamNames = { "Collective Military", "Europan Mercs", "Morgan Raiders", "Tethys Consortium", "United Moons",
             "Phobos Militarius", "Callisto Irregulars", "Ganymede Rangers",
-            "Oberon Lancers", "Hyperion Guard", "Deimos Hussars", "Vesta Dragoons" };   // (2026-11-27: open world only - TeamInfo27-30)   // (the last 3: Sector C only; StarFire Corps = the vehicle squad; Low Life Thugs = the Harrier crews)
+            "Oberon Lancers", "Hyperion Guard", "Deimos Hussars", "Vesta Dragoons",
+            "Titania Wardens" };   // (2026-12-05, owner: "add another 5man squad team" - .cfg TeamInfo33)   // (2026-11-27: open world only - TeamInfo27-30)   // (the last 3: Sector C only; StarFire Corps = the vehicle squad; Low Life Thugs = the Harrier crews)
 
         void CreateStrikeTeams()
         {
@@ -211,7 +212,7 @@ namespace InfServer.Script.GameType_Eol
         }
 
         /// <summary>(2026-11-16b, owner) roaming squads are 6-8 - players and bots together (was 5).</summary>
-        public const int SquadMaxSize = 6;   // (2026-11-16c, owner: 5-6 man teams)
+        public const int SquadMaxSize = 5;   // (2026-12-05, owner: "drop the 6man squad teams to 5"; was 6)
 
         /// <summary>
         /// (2026-11-16b, owner: 'a real team') every human squad fields these first, in this order - a commander
@@ -276,7 +277,7 @@ namespace InfServer.Script.GameType_Eol
         }
 
         /// <summary>(2026-11-16f, owner) a squad with players on it is 5 at most - players and bots together.</summary>
-        public const int SquadMaxWithPlayers = 6;   // (2026-11-17, owner: teams of 6, players and bots together)
+        public const int SquadMaxWithPlayers = 5;   // (2026-12-05, owner: teams of 5 now - was 6)
 
         /// <summary>Roaming squads players may join (pirate elite squad, vehicle squad, human squads).</summary>
         public bool IsJoinableSquadTeam(Team t)

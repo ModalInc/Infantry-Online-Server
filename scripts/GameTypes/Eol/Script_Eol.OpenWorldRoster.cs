@@ -37,6 +37,7 @@ namespace InfServer.Script.GameType_Eol
         {
             { "Titan Militia", "Sector A" }, { "Collective Military", "Sector A" }, { "Europan Mercs", "Sector A" }, { "Oberon Lancers", "Sector A" },
             { "Morgan Raiders", "Sector B" }, { "Tethys Consortium", "Sector B" }, { "United Moons", "Sector B" }, { "Hyperion Guard", "Sector B" },
+            { "Titania Wardens", "Sector B" },   // (2026-12-05: the new squad)
             { "Phobos Militarius", "Sector C" }, { "Callisto Irregulars", "Sector C" }, { "Ganymede Rangers", "Sector C" },
             { "Deimos Hussars", "Sector C" }, { "Vesta Dragoons", "Sector C" }, { "StarFire Corps", "Sector C" },
         };

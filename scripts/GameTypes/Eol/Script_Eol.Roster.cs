@@ -40,9 +40,9 @@ namespace InfServer.Script.GameType_Eol
         public const int RosterAlienMainSize = 8;
         public const int RosterVehicleSquadSize = 6;   // (2026-11-24, owner: "give them a captain on a pack ... so their team is 6")   // (2026-11-17: + the board medic on a Hoverboard) // (2026-11-17, owner: Deathboard, Shimmerboard, Drop Pack + a SciOps on a Flight Pack)
         /// <summary>(2026-11-16c) Storm Rangers + 5 mixed teams = 6 joinable human squads of 5-6.</summary>
-        public const int RosterMixedTeamCount = 12;   // (2026-11-21: 5 + 3 that only fill while Sector C is open) (2026-11-27: + 4 open-world squads)
+        public const int RosterMixedTeamCount = 13;   // (2026-12-05: + Titania Wardens)   // (2026-11-21: 5 + 3 that only fill while Sector C is open) (2026-11-27: + 4 open-world squads)
         /// <summary>(2026-11-27) the last 4 of MixedTeamNames only play in the open world.</summary>
-        public const int OpenWorldExtraSquads = 4;
+        public const int OpenWorldExtraSquads = 5;   // (2026-12-05: + Titania Wardens)
         /// <summary>(2026-11-16c, owner) a joinable squad is 5 to 6 strong, players + bots.</summary>
         public const int SquadMinSize = 5;
 
