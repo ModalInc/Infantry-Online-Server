@@ -46,6 +46,91 @@ namespace InfServer.Script.GameType_Eol
         }
 
         /// <summary>Acquire line of sight, close distance, and destroy the target — aggressive pursuit and pressure.</summary>
+        int _tickTankFightNav;
+        bool _tankClosing;   // (2026-12-05) driving in on the target (vs holding): a buffer so it doesn't flip every poll
+
+        /// <summary>
+        /// (2026-12-05, owner: the Rapier "looks like its trying to shoot as a driver not the gunner") a tank driver whose
+        /// gunner does the shooting never turns its hull to aim (the fight movement for soldiers did): out of the gun's reach
+        /// it drives in on a path, inside the gun's minimum range (mortar, grenades) it backs off, in between it holds while
+        /// the turret works.
+        /// </summary>
+        void TankDriverFightMove(Helpers.ObjectState target, int now)
+        {
+            if (target == null)
+            {
+                HoldPosition();
+                return;
+            }
+            double dist = Helpers.distanceTo(_state, target);
+            int reach = BotWeaponUtil.GetCombatRangeRaw(_weaponFarItem ?? _weaponCloseItem);
+            if (reach <= 0) reach = 400;
+            reach = Math.Min(reach, 900);
+            int minR = Math.Max(BotWeaponUtil.GetMinFireRangeRaw(_weaponFarItem ?? _weaponCloseItem), 0);
+            // (2026-12-05, owner: "why is the harrier smooth and the trident not") a buffer: once driving in it keeps going
+            // to 65 % of its reach; once holding it stays until the target is past 95 % - it flipped between the two at 85 %
+            // every poll (start-stop judder)
+            if (_tankClosing ? dist > reach * 0.65 : dist > reach * 0.95)
+            {
+                _tankClosing = true;
+                bool force = now - _tickTankFightNav > 1500;
+                if (force) _tickTankFightNav = now;
+                Helpers.ObjectState to = new Helpers.ObjectState { positionX = target.positionX, positionY = target.positionY };
+                ApplyNavigationApproach(to, EolHqPatrol.MakeLineClearPendingSeek(this, () => to), new BotNavigateOptions
+                {
+                    RequeueMinMs = 1200,
+                    PathStartIndex = 0,
+                    ForceRequeue = force,
+                    Priority = PathPriority.Combat,
+                });
+                return;
+            }
+            _tankClosing = false;
+            if (minR > 0 && dist < minR * 1.2)
+            {   // too close for its gun: drive straight away from the target, a little way
+                double dx = _state.positionX - target.positionX, dy = _state.positionY - target.positionY, d = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
+                short ax = (short)(_state.positionX + dx / d * 220), ay = (short)(_state.positionY + dy / d * 220);
+                if (_baseScript != null && _baseScript.WideLineClearFor(this, new Helpers.ObjectState { positionX = ax, positionY = ay }))
+                {
+                    Script_Eol.SteerStraight(this, ax, ay);
+                    return;
+                }
+            }
+            HoldPosition();   // (in range: the turret does the work)
+        }
+
+        /// <summary>
+        /// (2026-12-05, owner: the Leviathan "looks like he has no idea what he is doing") a tank whose driver fires a fixed
+        /// gun: after the fight code has aimed and fired, its movement is a tank's - out of reach it drives in on a path, in
+        /// reach it stops and turns its hull onto the target (no circling / strafing a slow tank can't do).
+        /// </summary>
+        void FixedGunTankMove(Helpers.ObjectState target, int now)
+        {
+            if (target == null)
+                return;
+            double dist = Helpers.distanceTo(_state, target);
+            int reach = BotWeaponUtil.GetCombatRangeRaw(_weaponFarItem ?? _weaponCloseItem);
+            if (reach <= 0) reach = 400;
+            if (dist > reach * 0.85)
+            {
+                bool force = now - _tickTankFightNav > 1500;
+                if (force) _tickTankFightNav = now;
+                Helpers.ObjectState to = new Helpers.ObjectState { positionX = target.positionX, positionY = target.positionY };
+                ApplyNavigationApproach(to, EolHqPatrol.MakeLineClearPendingSeek(this, () => to), new BotNavigateOptions
+                {
+                    RequeueMinMs = 1200,
+                    PathStartIndex = 0,
+                    ForceRequeue = force,
+                    Priority = PathPriority.Combat,
+                });
+                return;
+            }
+            WeaponController gun = _weaponFar ?? _weaponClose;
+            int aim = gun != null ? gun.getAimAngle(target) : _state.yaw;
+            SetDrive(0f, 0f, 0f);
+            SetAim(aim, true);   // (stopped: the hull turns onto the target and the fight code fires when it's on)
+        }
+
         public void seekAndDestroy(int now)
         {
             if (_baseScript != null && _baseScript.IsBountyHunterBotTeam(_team))
@@ -94,7 +179,14 @@ namespace InfServer.Script.GameType_Eol
                 ref _target, out botTarget, now);
             if (_target != null && !_target.IsDead)
             {
-                EolBotBrain.CombatMove(this, _baseScript, now, _target, _target._state, steerForPersuePlayer);
+                if (HoldFire && IsTankDriverBot)
+                    TankDriverFightMove(_target._state, now);   // (2026-12-05) a tank's driver drives, its gunner shoots
+                else
+                {
+                    EolBotBrain.CombatMove(this, _baseScript, now, _target, _target._state, steerForPersuePlayer);
+                    if (IsTankDriverBot)
+                        FixedGunTankMove(_target._state, now);   // (the Leviathan: its driver aims the hull gun)
+                }
                 InLiveCombat = true;
                 if (_baseScript != null)
                     _baseScript.PublishCombatCall(_team, this, _target, null, now);
@@ -102,7 +194,14 @@ namespace InfServer.Script.GameType_Eol
             }
             if (botTarget != null)
             {
-                EolBotBrain.CombatMove(this, _baseScript, now, botTarget, botTarget._state, steerForPersuePlayer);
+                if (HoldFire && IsTankDriverBot)
+                    TankDriverFightMove(botTarget._state, now);
+                else
+                {
+                    EolBotBrain.CombatMove(this, _baseScript, now, botTarget, botTarget._state, steerForPersuePlayer);
+                    if (IsTankDriverBot)
+                        FixedGunTankMove(botTarget._state, now);
+                }
                 InLiveCombat = true;
                 if (_baseScript != null)
                     _baseScript.PublishCombatCall(_team, this, null, botTarget, now);

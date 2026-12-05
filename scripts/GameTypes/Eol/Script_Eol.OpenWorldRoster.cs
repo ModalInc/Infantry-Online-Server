@@ -27,9 +27,11 @@ namespace InfServer.Script.GameType_Eol
     public partial class Script_Eol
     {
         /// <summary>The five base teams added for the open world (their .cfg teams: TeamInfo22-26).</summary>
-        static readonly string[] ExtraBaseTeamNames = { "Ceres Combine", "Io Vanguard", "Rhea Separatists", "Enceladus Front", "Triton Dominion" };
+        static readonly string[] ExtraBaseTeamNames = { "Ceres Combine", "Io Vanguard", "Rhea Separatists", "Enceladus Front", "Triton Dominion",
+            "Miranda Syndicate" };   // (2026-12-05: the 9th base - .cfg TeamInfo34)
         /// <summary>Base team i builds in BaseSectorPlan[i] (teams in order: botTeam1-3, then ExtraBaseTeamNames).</summary>
-        static readonly string[] BaseSectorPlan = { "Sector A", "Sector A", "Sector B", "Sector B", "Sector C", "Sector C", "Sector C", "Sector C" };
+        static readonly string[] BaseSectorPlan = { "Sector A", "Sector A", "Sector B", "Sector B", "Sector C", "Sector C", "Sector C", "Sector C",
+            "Sector B" };   // (2026-12-05: Miranda Syndicate - Sector B had only 2)
         readonly List<Team> _baseTeams = new List<Team>();
 
         /// <summary>(2026-11-27) the squads' home sectors, by team name: 4 in A, 4 in B, 6 in C (StarFire Corps = the vehicle squad).</summary>
@@ -38,6 +40,8 @@ namespace InfServer.Script.GameType_Eol
             { "Titan Militia", "Sector A" }, { "Collective Military", "Sector A" }, { "Europan Mercs", "Sector A" }, { "Oberon Lancers", "Sector A" },
             { "Morgan Raiders", "Sector B" }, { "Tethys Consortium", "Sector B" }, { "United Moons", "Sector B" }, { "Hyperion Guard", "Sector B" },
             { "Titania Wardens", "Sector B" },   // (2026-12-05: the new squad)
+            { "Rhea Vanguard", "Sector A" },
+            { "Umbriel Sentinels", "Sector B" }, { "Pandora Rangers", "Sector A" },   // (2026-12-05: two more squads - 6 per sector)   // (2026-12-05: the 15th squad - Sector A had 4)
             { "Phobos Militarius", "Sector C" }, { "Callisto Irregulars", "Sector C" }, { "Ganymede Rangers", "Sector C" },
             { "Deimos Hussars", "Sector C" }, { "Vesta Dragoons", "Sector C" }, { "StarFire Corps", "Sector C" },
         };
@@ -51,12 +55,15 @@ namespace InfServer.Script.GameType_Eol
             _baseTeams.Add(botTeam3);
             // (2026-12-05) the tank crews' team exists from the start: a team made after a player joined is unknown to
             // that client, which then drops its gunners and their turrets (seen at the first *tanks test)
-            CreateTankTeams();
+            if (TankCrewsEnabled)
+                CreateTankTeams();
             if (!EolMap.OpenWorld)
                 return;
             foreach (string n in ExtraBaseTeamNames)
                 _baseTeams.Add(CreateAndRegisterBotTeam(n));
             botTeamHarrier2 = CreateAndRegisterBotTeam(HarrierTeam2Name);
+            botTeamHarrier3 = CreateAndRegisterBotTeam(HarrierTeam3Name);
+            botTeamHarrier4 = CreateAndRegisterBotTeam(HarrierTeam4Name);
         }
 
         /// <summary>The base teams in play (3, or the open world's 8).</summary>

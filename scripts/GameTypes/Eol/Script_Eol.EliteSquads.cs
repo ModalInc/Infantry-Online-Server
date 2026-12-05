@@ -31,7 +31,8 @@ namespace InfServer.Script.GameType_Eol
 
         void PollEliteSquads(int now)
         {
-            SafeRun("tank crews", () => PollTankCrews(now));   // (2026-12-05) every tick - Script_Eol.TankCrews.cs
+            SafeRun("tank crews", () => PollTankCrews(now));
+            SafeRun("gun diag", () => PollGunDiag(now));   // (2026-12-05) every tick - Script_Eol.TankCrews.cs
             if (!EliteSquadsEnabled || _arena == null || !_arena._bGameRunning || !EolHasArenaPresence())
                 return;
             if (now - _tickElitePoll < 1500)

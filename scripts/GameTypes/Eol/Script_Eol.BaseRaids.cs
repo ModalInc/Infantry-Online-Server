@@ -40,7 +40,11 @@ namespace InfServer.Script.GameType_Eol
     public partial class Script_Eol
     {
         /// <summary>Squads sent for 0 / 1 / 2 / 3 / 4 roamer flags held (2026-11-26, owner: one per flag; was 0,1,2,3,5).</summary>
-        static readonly int[] RaidSquadsForFlags = { 0, 1, 2, 3, 4 };
+        /// (2026-12-05, owner: "more than 5 ... atleast 3 squads ... 7 flags then 4 ... 10 then 5") by roamer flags held 0-10
+        static readonly int[] RaidSquadsForFlags = { 0, 1, 2, 3, 3, 3, 3, 4, 4, 4, 5 };
+        /// <summary>(2026-12-05, owner: "dont worry about them capturing the flag just attack the base and the HQ and people
+        /// there") false = the squads never take flags: they go for the HQ and the players at the base.</summary>
+        const bool RaidStealsFlags = false;
         const int RaidStageMinRaw = 1100, RaidStageMaxRaw = 1600, RaidStageAwayFromPlayersRaw = 900, RaidStageSeenRaw = 1400;
         /// <summary>Where each sent squad comes out (its staging spot near the target).</summary>
         readonly Dictionary<Team, Helpers.ObjectState> _raidStage = new Dictionary<Team, Helpers.ObjectState>();
@@ -95,7 +99,8 @@ namespace InfServer.Script.GameType_Eol
         /// <summary>The roaming squads that could be sent (no player on them, a leader out in the field).</summary>
         IEnumerable<Team> RaidCandidateSquads()
         {
-            List<Team> all = new List<Team> { botTeam6, botTeam8, botTeamStrike1, EolMap.OpenWorld ? botTeamHarrier2 : null };
+            List<Team> all = new List<Team> { botTeam6, botTeam8, botTeamStrike1, EolMap.OpenWorld ? botTeamHarrier2 : null,
+                EolMap.OpenWorld ? botTeamHarrier3 : null, EolMap.OpenWorld ? botTeamHarrier4 : null };
             all.AddRange(_mixedTeams);
             all.Add(botTeam4); all.Add(botTeamRaid2);
             foreach (Team t in all.Distinct())
@@ -226,13 +231,15 @@ namespace InfServer.Script.GameType_Eol
             BaseRaid r = RaidOf(b);
             if (r == null || b._state == null)
                 return null;
-            double d;
-            Arena.FlagState fs = NearestStealable(r, b, out d);
+            double d = double.MaxValue;
+            Arena.FlagState fs = RaidStealsFlags ? NearestStealable(r, b, out d) : null;
             bool hqUp = r.Hq != null && !r.Hq.IsDead && r.Hq._state != null;
             if (fs != null && (!hqUp || d <= 1800 || d < Helpers.distanceTo(b._state, r.Hq._state)))
                 return new Helpers.ObjectState { positionX = fs.posX, positionY = fs.posY };
             if (hqUp)
                 return new Helpers.ObjectState { positionX = r.Hq._state.positionX, positionY = r.Hq._state.positionY };
+            if (!RaidStealsFlags)
+                return r.Base;   // (no HQ: the base - where the flags and the players are)
             // (2026-11-26) no base and nothing on the ground: after the players carrying them
             InfServer.Game.Player carrier = NearestRoamerCarrier(r.Target, b._state);
             if (carrier != null)
@@ -336,7 +343,7 @@ namespace InfServer.Script.GameType_Eol
         public bool RaidFlagBeforeHq(Bot b, Vehicle v)
         {
             BaseRaid r = RaidOf(b);
-            if (r == null || !ReferenceEquals(r.Hq, v) || b._state == null)
+            if (!RaidStealsFlags || r == null || !ReferenceEquals(r.Hq, v) || b._state == null)
                 return false;
             double d;
             return NearestStealable(r, b, out d) != null && d <= RaidFlagFirstRaw;
@@ -359,7 +366,7 @@ namespace InfServer.Script.GameType_Eol
         /// <summary>Raiders next to one of the team's roamer flags on the ground take it.</summary>
         void PollRaidSteals(int now)
         {
-            if (_raidOf.Count == 0 || _arena == null)
+            if (!RaidStealsFlags || _raidOf.Count == 0 || _arena == null)
                 return;
             foreach (Bot b in _arena.ActiveBots)
             {

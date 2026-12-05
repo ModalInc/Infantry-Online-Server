@@ -133,7 +133,8 @@ namespace InfServer.Bots
 
         private void WallSense(int now)
         {
-            if (MovementMode != BotMovementMode.Api || _state == null || _movement == null || _arena == null || IsDead || BigVehicle)
+            if (MovementMode != BotMovementMode.Api || _state == null || _movement == null || _arena == null || IsDead || BigVehicle
+                || RideOn != null || _seatVehicle != null)   // (2026-12-05: a riding / seated bot goes with its vehicle)
                 return;
             if (_movement.IsMovementFrozen || now - _pinUntil < 0)
                 return;
@@ -298,6 +299,10 @@ namespace InfServer.Bots
         private void StuckWatchdog(int now)
         {
             if (MovementMode != BotMovementMode.Api || _state == null || _movement == null || _arena == null || BigVehicle)
+                return;
+            // (2026-12-05) a bot riding a vehicle (a seated gunner) goes where the vehicle goes - over walls too: never nudged
+            // or sent on escape routes (it was nudged off "physics" under a Harrier every tick and snapped back: turret jitter)
+            if (RideOn != null || _seatVehicle != null)
                 return;
             if (_stuckWatchTick != 0 && now - _stuckWatchTick < 600)
                 return;
@@ -1416,6 +1421,10 @@ namespace InfServer.Bots
             FollowNavigationPath(fallbackSteer);
         }
 
+        byte _lastSentSeatYaw;
+        /// <summary>(2026-12-05) a seated gunner's turret elevation (pitch), sent with the seat - the client lobs a "cursor"
+        /// weapon (fire angle -1000: the Rhino's mortar) by it: lower = shorter. 0 = flat (the old behaviour).</summary>
+        public byte SeatPitch;
         int _tickSeatAim;
         double _seatYaw = -1, _seatAimF = -1;
         /// <summary>The turret yaw a seated gunner shows (0-239) - what its seat's updates carry.</summary>
@@ -1458,6 +1467,9 @@ namespace InfServer.Bots
         }
 
         float _lastAimAngle;
+        /// <summary>The last aim it was given (0-239) and how long ago (ms) - diagnostics.</summary>
+        public float LastAimAngle { get { return _lastAimAngle; } }
+        public int LastAimAgeMs { get { return _tickSeatAim == 0 ? -1 : Environment.TickCount - _tickSeatAim; } }
 
         public void SetAim(float angle, bool enabled = true)
         {
@@ -1860,6 +1872,10 @@ namespace InfServer.Bots
             bool moving = _movement != null && (_movement.IsMoving
                 || Math.Abs(_state.velocityX) > 2
                 || Math.Abs(_state.velocityY) > 2);
+            // (2026-12-05, owner: the Trident gunner "having troubles moving") a seated gunner whose turret is turning counts as
+            // moving: a tank holding still to fight sent its gunner at the idle rate, so the turret reached clients in jerks
+            if (!moving && _seatVehicle != null && SeatYaw != _lastSentSeatYaw)
+                moving = true;
 
             int interval = observed
                 ? (moving ? MovingUpdateIntervalMs : ObservedIdleUpdateIntervalMs)
@@ -1877,6 +1893,7 @@ namespace InfServer.Bots
             if (observed && moving)
             {
                 _tickLastUpdate = tickCount;
+                _lastSentSeatYaw = SeatYaw;
                 return true;
             }
 
@@ -1950,7 +1967,7 @@ namespace InfServer.Bots
 
         private void TryWallEscapeRecovery(int tickCount)
         {
-            if (MovementMode != BotMovementMode.Api || BigVehicle)
+            if (MovementMode != BotMovementMode.Api || BigVehicle || RideOn != null || _seatVehicle != null)
                 return;
 
             if (_tickWallEscapeUntil > tickCount)
