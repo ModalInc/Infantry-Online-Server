@@ -31,7 +31,13 @@ namespace InfServer.Script.GameType_Eol
     /// </summary>
     public partial class Script_Eol
     {
-        public const bool TankCrewsEnabled = true;
+        public const bool TankCrewsEnabled = false;   // (2026-12-05, owner: "these new vehicles are HORRIBLE. please remove them")
+        /// <summary>(2026-12-05, owner: "do the SAME thing as you did for the harrier") true = the tank is a bot like the Harrier
+        /// (turret tied to it, gunner in it); false = an engine-made vehicle with the bots sitting in it (*tanks bothull / vehicle).</summary>
+        static bool TankBotHull = true;
+        /// <summary>(2026-12-05, owner: "just have the driver shoot instead") false = no gunner: the driver fires its gun,
+        /// stopping and turning the hull onto the target (as the Leviathan always has).</summary>
+        static bool TankGunners = true;   // (owner: "they need a gunner in there ... the driver aims") seated, never fires
         /// <summary>(2026-12-05, owner: "split them into 5 teams for the new ones ... 1 of each ... spread out across the map ...
         /// have the trident in the j9 area") one bot-only team per vehicle, all made at start (a team made later is unknown to
         /// clients already in - they dropped its bots); botTeamTanks = the first (Iron Legion).</summary>
@@ -63,6 +69,8 @@ namespace InfServer.Script.GameType_Eol
             public int TeamNo;       // its team (TankTeamNames)
             public short HomeX, HomeY;   // its start area (tiles): it lands and builds here
             public int[] Drops;          // what the wreck drops: item id, count, item id, count...
+            public int Crush;            // (2026-12-05) its hull's crush weapon (Crush 1232 / Squish 1233)
+            public bool Artillery;       // (2026-12-05) its gun lands at a fixed distance (the Rhino's mortar): it fights from there
         }
 
         /// <summary>(2026-12-05, owner) the wreck drops: Credit - 10,000 (2025), Large Energizer (107), Large Stim Pack (1652).
@@ -72,11 +80,11 @@ namespace InfServer.Script.GameType_Eol
         static readonly TankCrewDef[] TankCrewDefs =
         {
             // (grid: 80 tiles a square - J9 = x 720-799, y 640-719)
-            new TankCrewDef { Veh = 139, CloseGun = 1229, FarGun = 1230, GunnerCls = ClsSquadLeader, TeamNo = 0, HomeX = 852, HomeY = 747, Drops = new[] { ItmLargeEnergizer, 2 } },   // Trident (852,747 - owner, was J9): 90mm HE + 90mm Sabot
-            new TankCrewDef { Veh = 130, CloseGun = 3079, FarGun = 3079, GunnerCls = ClsSergeant, TeamNo = 1, HomeX = 200, HomeY = 120, Drops = new[] { ItmLargeEnergizer, 1 } },      // Rapier IFV (C2): ASC-Rapier Turret
-            new TankCrewDef { Veh = 127, CloseGun = 1228, FarGun = 1228, GunnerCls = ClsCaptain, FixedSeat = true, TeamNo = 2, HomeX = 1080, HomeY = 200, Drops = new[] { ItmLargeStimPack, 1 } },   // Leviathan (N3): Magma Plasma Cannon
-            new TankCrewDef { Veh = 129, CloseGun = 1225, FarGun = 1225, GunnerCls = ClsLieutenant, TeamNo = 3, HomeX = 360, HomeY = 760, Drops = new[] { ItmLargeStimPack, 2 } },    // Rhino (E10): HE Mortar
-            new TankCrewDef { Veh = 128, CloseGun = 1226, FarGun = 1226, GunnerCls = ClsSergeant, TeamNo = 4, HomeX = 1160, HomeY = 520, Drops = new[] { ItmLargeStimPack, 1 } },     // Grizzly (O7): VM Plasma Cannon
+            new TankCrewDef { Veh = 139, CloseGun = 1230, FarGun = 1230, GunnerCls = ClsSquadLeader, TeamNo = 0, Crush = 1232, HomeX = 852, HomeY = 747, Drops = new[] { ItmLargeEnergizer, 2 } },   // Trident (852,747 - owner, was J9): 90mm Sabot (2026-12-05: the 90mm HE bursts at a fixed 400 px - it looked like firing at nothing)
+            new TankCrewDef { Veh = 130, CloseGun = 3079, FarGun = 3079, GunnerCls = ClsSergeant, TeamNo = 1, Crush = 1233, HomeX = 200, HomeY = 120, Drops = new[] { ItmLargeEnergizer, 1 } },      // Rapier IFV (C2): ASC-Rapier Turret
+            new TankCrewDef { Veh = 127, CloseGun = 1228, FarGun = 1228, GunnerCls = ClsCaptain, FixedSeat = true, TeamNo = 2, Crush = 1232, HomeX = 1080, HomeY = 200, Drops = new[] { ItmLargeStimPack, 1 } },   // Leviathan (N3): Magma Plasma Cannon
+            new TankCrewDef { Veh = 129, CloseGun = 1225, FarGun = 1225, GunnerCls = ClsLieutenant, TeamNo = 3, Crush = 1232, Artillery = false, HomeX = 360, HomeY = 760, Drops = new[] { ItmLargeStimPack, 2 } },    // Rhino (E10): HE Mortar
+            new TankCrewDef { Veh = 128, CloseGun = 1226, FarGun = 1226, GunnerCls = ClsSergeant, TeamNo = 4, Crush = 1233, HomeX = 1160, HomeY = 520, Drops = new[] { ItmLargeStimPack, 1 } },     // Grizzly (O7): VM Plasma Cannon
         };
 
         sealed class TankCrew
@@ -90,7 +98,12 @@ namespace InfServer.Script.GameType_Eol
             public int ChiefBounty, GunnerBounty;
             public Helpers.ObjectState BuildSpot;
             public int BuildDoneTick, NextSpawnTick;
-            public bool LostPending;   // (2026-12-05) the driver died: handled on the next poll, never inside the death hook
+            public bool LostPending;
+            public WeaponController CrushGun;
+            public int NextCrush;
+            public Helpers.ObjectState ArtyTarget;   // the artillery target (set every 250 ms)
+            public InfServer.Game.Player StickyTarget; public int StickySince;   // the driver's target, kept 4 s
+            public int NextArtyPick;   // (2026-12-05) the driver died: handled on the next poll, never inside the death hook
         }
 
         readonly List<TankCrew> _tankCrews = new List<TankCrew>();
@@ -156,6 +169,14 @@ namespace InfServer.Script.GameType_Eol
                 player.sendMessage(0, String.Format("&{0} empty tanks parked round you. *tanks parked again replaces them.", _tankParked.Count));
                 return true;
             }
+            if (arg == "bothull" || arg == "vehicle")
+            {
+                TankBotHull = arg == "bothull";
+                foreach (TankCrew c in _tankCrews)
+                    ClearTankCrew(c);
+                player.sendMessage(0, TankBotHull ? "&Tanks: the Harrier way (the tank is a bot, turret + gunner on it) - the crews rebuild." : "&Tanks: engine-made vehicles with the bots in them - the crews rebuild.");
+                return true;
+            }
             if (arg == "off")
             {
                 _tanksPaused = true;
@@ -213,18 +234,27 @@ namespace InfServer.Script.GameType_Eol
                     OnTankVehicleLost(c, now);
                     continue;
                 }
-                if (c.Hull == null || c.Driver == null || BotGone(c.Driver) || c.Hull.IsDead || c.Hull.bCondemned)
+                if (c.Driver == null || BotGone(c.Driver) || (c.Hull != null && (c.Hull.IsDead || c.Hull.bCondemned)))
                     continue;
                 // (2026-12-05, owner: "make sure they are always shooting. not driving around aimlessly") the gunner busy in a
                 // fight counts as the tank's fight - the driver holds and fights instead of driving off along the route
-                if (c.Rider != null && !c.Rider.IsDead && c.Rider.InLiveCombat)
+                // (the gunner's fight counts only while it has a player target the driver can drive for - TankGunnerTargetFor;
+                // a bot-vs-bot "combat" flag with no target left the driver idling on the spot)
+                if (c.Rider != null && !c.Rider.IsDead && c.Rider.ActivePlayerTarget != null && !c.Rider.ActivePlayerTarget.IsDead)
                     NoteTankCombat(c.Driver, now);
-                Helpers.ObjectState d = c.Driver._state, h = c.Hull._state;
-                h.positionX = d.positionX; h.positionY = d.positionY; h.positionZ = d.positionZ;
-                h.velocityX = d.velocityX; h.velocityY = d.velocityY; h.velocityZ = d.velocityZ;
-                h.yaw = d.yaw; h.health = d.health;
-                c.Hull.DamageImmuneUntilTick = NonZeroTick(now + 1000);   // (the driver bot takes the hits)
-                c.Hull.propagateState();
+                TankCrushPoll(c, now);
+                TankArtilleryPoll(c, now);
+                if (c.Hull != null)
+                {
+                    Helpers.ObjectState d = c.Driver._state, h = c.Hull._state;
+                    h.positionX = d.positionX; h.positionY = d.positionY; h.positionZ = d.positionZ;
+                    h.velocityX = d.velocityX; h.velocityY = d.velocityY; h.velocityZ = d.velocityZ;
+                    h.yaw = d.yaw; h.health = d.health;
+                    c.Hull.DamageImmuneUntilTick = NonZeroTick(now + 1000);   // (the driver bot takes the hits)
+                    c.Hull.propagateState();
+                }
+                else
+                    c.Driver.propagateState();   // (the Harrier way: the turret's server state follows the tank bot)
                 if (c.Rider != null && (c.Rider.IsDead || c.Rider.bCondemned))
                     BailTank(c, now);   // (2026-12-05, owner: its gunner killed - the driver jumps out on foot)
             }
@@ -241,7 +271,7 @@ namespace InfServer.Script.GameType_Eol
             {
                 if (c.Driver != null)
                 {
-                    if (!BotGone(c.Driver) && c.Hull != null && !c.Hull.IsDead && !c.Hull.bCondemned)
+                    if (!BotGone(c.Driver) && (c.Hull == null || (!c.Hull.IsDead && !c.Hull.bCondemned)))
                         continue;
                     OnTankVehicleLost(c, now);   // (destroyed, or gone without the death hook)
                     continue;
@@ -353,7 +383,8 @@ namespace InfServer.Script.GameType_Eol
                 Helpers.ObjectState home = new Helpers.ObjectState { positionX = (short)(c.Def.HomeX * 16 + 8), positionY = (short)(c.Def.HomeY * 16 + 8) };
                 VehInfo tv = _arena._server._assets.getVehicleByID(c.Def.Veh);
                 int need = Math.Max(2, Math.Min(8, ((tv != null ? tv.PhysicalRadius : 48) + 15) / 16));
-                Helpers.ObjectState node = RouteNodeRaw(TankRoute, TankNearestNode(need, home));
+                // (2026-12-05: a roomy waypoint - 2 tiles more than it needs; the Leviathan kept wedging at its N3 start)
+                Helpers.ObjectState node = RouteNodeRaw(TankRoute, TankNearestNode(Math.Min(8, need + 2), home));
                 c.BuildSpot = findOpenWarpBot(_arena, node.positionX, node.positionY, 200, 56) ?? node;
             }
             return c.BuildSpot == null ? null : (OpenSpotNear(c.BuildSpot.positionX, c.BuildSpot.positionY, 160) ?? c.BuildSpot);
@@ -388,35 +419,60 @@ namespace InfServer.Script.GameType_Eol
                 c.BuildDoneTick = 0;
                 c.BuildSpot = null;
 
-                // the vehicle, like the map's parked ones (the engine makes its turret and seats)
                 Team team = TankTeamOf(c);
-                Vehicle hull = _arena.newVehicle(vt, team, null, at);
-                if (hull == null)
-                {
-                    c.NextSpawnTick = now + 5000;
-                    return;
+                Vehicle hull = null;
+                Vehicle turret = null;
+                RoamingAttacker d;
+                if (TankBotHull)
+                {   // (2026-12-05, owner: "do the SAME thing as you did for the harrier") the Harrier way: the driver bot IS the
+                    // tank (MountHarrier), its turret is made and tied to it as its child (AttachHarrierTurret), the gunner sits in it
+                    _arena.NextBotAlias = c.ChiefAlias;
+                    d = _arena.newBot(typeof(RoamingAttacker), c.Def.Veh, team, null, at, this, null) as RoamingAttacker;
+                    _arena.NextBotAlias = null;
+                    if (d == null)
+                    {
+                        c.NextSpawnTick = now + 5000;
+                        return;
+                    }
+                    int tid = vt.ChildVehicles != null && vt.ChildVehicles.Length > 0 ? vt.ChildVehicles[0] : 0;
+                    VehInfo tt = tid > 0 ? _arena._server._assets.getVehicleByID(tid) : null;
+                    if (tt != null)
+                    {
+                        Helpers.ObjectState st = new Helpers.ObjectState { positionX = d._state.positionX, positionY = d._state.positionY, yaw = d._state.yaw };
+                        RoamingAttacker hb = d;
+                        turret = _arena.newVehicle(tt, team, null, st, delegate (Vehicle v) { v._parent = hb; v._parentSlot = 0; });
+                        if (turret != null)
+                            d._childs.Add(turret);
+                    }
+                }
+                else
+                {   // (the other way - *tanks vehicle: an engine-made vehicle with the driver sitting in it)
+                    hull = _arena.newVehicle(vt, team, null, at);
+                    if (hull == null)
+                    {
+                        c.NextSpawnTick = now + 5000;
+                        return;
+                    }
+                    _arena.NextBotAlias = c.ChiefAlias;
+                    d = _arena.newBot(typeof(RoamingAttacker), c.Def.Veh, team, null, at, this, null) as RoamingAttacker;
+                    _arena.NextBotAlias = null;
+                    if (d == null)
+                    {
+                        hull.destroy(true);
+                        c.NextSpawnTick = now + 5000;
+                        return;
+                    }
+                    d.WireBaseTypeId = (ushort)ClsChiefEngineer;
+                    d.SeatVehicle = hull;
+                    turret = hull._childs != null && hull._childs.Count > 0 ? hull._childs[0] : null;
                 }
                 c.Hull = hull;
-
-                // the driver: its own type is the vehicle (movement, size); it shows as a Chief Engineer, sitting in the driving seat
-                _arena.NextBotAlias = c.ChiefAlias;
-                RoamingAttacker d = _arena.newBot(typeof(RoamingAttacker), c.Def.Veh, team, null, at, this, null) as RoamingAttacker;
-                _arena.NextBotAlias = null;
-                if (d == null)
-                {
-                    hull.destroy(true);
-                    c.Hull = null;
-                    c.NextSpawnTick = now + 5000;
-                    return;
-                }
-                d.WireBaseTypeId = (ushort)ClsChiefEngineer;
-                // (2026-12-05, owner: "make all of them the same defence squishyness as the harrier as they werent taking
-                // damage") the Harrier's armour (the Auto Turret - AT's, veh 413) on the vehicle's own HP
+                d.IsTankDriverBot = true;
+                // (2026-12-05, owner: "make all of them the same defence squishyness as the harrier") the Harrier's armour
                 d.ArmorSource = _arena._server._assets.getVehicleByID(VehHarrierBotArmour);
-                d.SeatVehicle = hull;
                 EquipCloseFar(d, c.Def.CloseGun, c.Def.FarGun);
-                d.SkillModeOverride = "ultra";
-                d.HoldFire = !c.Def.FixedSeat;
+                d.SkillModeOverride = "elite";   // (owner: "make the vehicles aim at ELITE level")
+                d.HoldFire = true;    // (owner 2026-12-05: "have the gunner aim like the harrier" - the driver only drives)
                 d.bRespawn = false;
                 d.ShowHealthToAll = true;
                 d.DamageImmuneUntilTick = NonZeroTick(now + 1500);
@@ -426,22 +482,23 @@ namespace InfServer.Script.GameType_Eol
                     _bots = new List<Bots.Bot>();
                 _bots.Add(d);
                 c.Driver = d;
+                c.CrushGun = null;   // (a new driver: its own crush weapon)
 
-                // the gunner, in the turret (the first seat)
-                Vehicle turret = hull._childs != null && hull._childs.Count > 0 ? hull._childs[0] : null;
-                if (turret != null)
+                // the gunner, in the turret (as the Harrier's: SpawnHarrierRider)
+                if (turret != null && TankGunners)
                 {
                     _arena.NextBotAlias = c.GunnerAlias;
                     RoamingAttacker g = _arena.newBot(typeof(RoamingAttacker), (ushort)c.Def.GunnerCls, team, null, at, this, null) as RoamingAttacker;
                     _arena.NextBotAlias = null;
                     if (g != null)
                     {
-                        g.RideOn = d;   // (2026-12-05: on the driver bot - always where the tank is, every tick; the vehicle object only updates on the script's poll, so the gunner juddered)
+                        g.RideOn = d;
                         g.SeatVehicle = turret;
                         EquipCloseFar(g, c.Def.CloseGun, c.Def.FarGun);
-                        g.SkillModeOverride = "ultra";
-                        g.ArmorSource = _arena._server._assets.getVehicleByID(VehHarrierBotArmour);   // (killable, with the tank's armour)
-                        g.HoldFire = c.Def.FixedSeat;
+                        g.SkillModeOverride = "elite";
+                        g.ArmorSource = _arena._server._assets.getVehicleByID(VehHarrierBotArmour);
+                        g.ShowHealthToAll = true;
+                        g.HoldFire = false;   // (the gunner aims and fires from the turret, as the Harrier's gunner)
                         g.bRespawn = false;
                         g.DamageImmuneUntilTick = NonZeroTick(now + 1500);
                         lock (_botBounty) _botBounty[g] = c.GunnerBounty;
@@ -453,7 +510,7 @@ namespace InfServer.Script.GameType_Eol
                 if (c.Rider == null)
                     d.HoldFire = false;   // (no gunner: the driver fires)
                 Log.write(TLog.Normal, "[Eol] Iron Legion: {0} and {1} got in their {2} at {3} ({4} seats).", c.ChiefAlias, c.GunnerAlias,
-                    vt.Name, Helpers.posToLetterCoord(at.positionX, at.positionY), hull._childs != null ? hull._childs.Count : 0);
+                    vt.Name, Helpers.posToLetterCoord(at.positionX, at.positionY), (hull ?? d)._childs != null ? (hull ?? d)._childs.Count : 0);
             }
             catch (Exception ex)
             {
@@ -462,8 +519,193 @@ namespace InfServer.Script.GameType_Eol
             }
         }
 
+        /// <summary>
+        /// (2026-12-05, owner: "make sure that it can also use that stomp action the slick had, in case people run on top of it,
+        /// have all the new vehicles do that") an enemy on top of / right against the tank: the driver fires the hull's crush
+        /// weapon (Crush / Squish - a short-range splash at the tank) like a player driving it would, whatever the gunner does.
+        /// </summary>
+        void TankCrushPoll(TankCrew c, int now)
+        {
+            RoamingAttacker d = c.Driver;
+            if (d == null || d.IsDead || c.Def.Crush == 0 || now - c.NextCrush < 0)
+                return;
+            c.NextCrush = now + 250;
+            // (2026-12-05, owner: "the stomp ... is killing bots from far away. make sure its only underneath where the collision
+            // circle is") only enemies UNDER the vehicle's circle set it off, and only bots under it are hurt
+            int reach = d._type != null ? Math.Max(24, (int)d._type.PhysicalRadius) : 48;
+            bool playerUnder = false;
+            foreach (InfServer.Game.Player p in _arena.getPlayersInRange(d._state.positionX, d._state.positionY, reach))
+                if (p != null && !p.IsDead && !p.IsSpectator && p._team != d._team && Helpers.distanceTo(p._state, d._state) <= reach) { playerUnder = true; break; }
+            List<Bots.Bot> botsUnder = new List<Bots.Bot>();
+            foreach (Bots.Bot b in _arena.ActiveBots)
+            {
+                if (b == null || b == d || b.IsDead || b.bCondemned || b._team == d._team || b.RideOn != null || b._state == null)
+                    continue;
+                if (Helpers.distanceTo(b._state, d._state) <= reach)
+                    botsUnder.Add(b);
+            }
+            if (!playerUnder && botsUnder.Count == 0)
+                return;
+            if (c.CrushGun == null)
+            {
+                ItemInfo it = Itm(c.Def.Crush);
+                if (it == null) return;
+                WeaponController w = new WeaponController(d._state, new WeaponController.WeaponSettings());
+                if (!w.equip(it)) return;
+                w.Owner = d;
+                c.CrushGun = w;
+            }
+            if (!c.CrushGun.ableToFire())
+                return;
+            // fired straight - no aiming or turning: it bursts at the tank itself (players' clients work out their own damage)
+            d._itemUseID = c.CrushGun.ItemID;
+            c.CrushGun.shotFired();
+            d.NoteWeaponFired(c.CrushGun);
+            ItemInfo.Projectile cp = c.CrushGun.Projectile;
+            if (cp != null)
+                foreach (Bots.Bot b in botsUnder)
+                {
+                    b.NoteHurtBy(d);
+                    b.applyBotHit(cp);   // (only the bots under it)
+                }
+            c.NextCrush = now + 900;
+        }
+
+        // ---------- (2026-12-05, owner: the Rhino "cant aim" - "use the same logic for the harrier GL, how the harrier moves away
+        // and then fires") artillery: the Rhino HE Mortar is aimed by the player's cursor in the client (fire angle -1000) - a
+        // bot's shell always flies its full distance (~2,500 px). So the Rhino picks a target up to 3,200 px off (no line of
+        // sight needed - it lobs over walls), its driver gets to the landing distance (+-300) and holds, and its gunner fires
+        // only from there; it never fires the mortar at anything close (the gunner's own fight code is held off).
+        const int ArtyPickRaw = 3200, ArtyWindowRaw = 300, ArtyMinRaw = 420;
+        /// <summary>(test) *rhinopitch N: a fixed turret elevation for the Rhino's mortar (-1 = worked out from the distance).</summary>
+        int _rhinoPitchOverride = -1;
+
+        /// <summary>
+        /// (2026-12-05, owner: "have the rhino shoot the mortar at the close range as in putting the angle down as much as
+        /// possible so its a short distance") the turret elevation (Bot.SeatPitch, sent with the seat; 240 = a full circle,
+        /// as the yaw) for a shell to land this far: a lob from the ground, range = full * sin(2 x angle) - flat = short, 45
+        /// degrees (30) = the full ~2,500 px. To be calibrated in game with *rhinopitch.
+        /// </summary>
+        byte ArtyPitchFor(double dist, int full)
+        {
+            if (_rhinoPitchOverride >= 0)
+                return (byte)_rhinoPitchOverride;
+            double f = Math.Max(0, Math.Min(1, dist / Math.Max(1, full)));
+            double deg = Math.Asin(f) * 0.5 * 180 / Math.PI;
+            return (byte)Math.Round(deg * 240.0 / 360.0);
+        }
+
+        bool TryRhinoPitchCommand(InfServer.Game.Player player, string cmd, string payload)
+        {
+            if (!cmd.Equals("rhinopitch"))
+                return false;
+            if (!IsEolModerator(player)) { player.sendMessage(-1, "Moderators only."); return true; }
+            int v;
+            _rhinoPitchOverride = int.TryParse((payload ?? "").Trim(), out v) && v >= 0 && v <= 255 ? v : -1;
+            player.sendMessage(0, _rhinoPitchOverride < 0 ? "&Rhino mortar elevation: worked out from the distance." : "&Rhino mortar elevation fixed at " + _rhinoPitchOverride + ".");
+            return true;
+        }
+
+        static int ArtyLandingRaw(Bots.Bot gunner)
+        {
+            ItemInfo it = gunner != null ? (gunner._weaponFarItem ?? gunner._weaponCloseItem) : null;
+            int r = BotWeaponUtil.GetCombatRangeRaw(it);
+            return r > 0 ? r : 2500;
+        }
+
+        void TankArtilleryPoll(TankCrew c, int now)
+        {
+            if (!c.Def.Artillery || c.Driver == null || c.Rider == null || c.Rider.IsDead)
+                return;
+            c.Rider.HoldFire = true;   // (its own fight code never fires the mortar at close range)
+            if (now - c.NextArtyPick >= 0)
+            {
+                c.NextArtyPick = now + 250;
+                c.ArtyTarget = PickArtyTarget(c.Driver);
+            }
+            if (c.ArtyTarget == null)
+                return;
+            NoteTankCombat(c.Driver, now);
+            double dist = Helpers.distanceTo(c.Driver._state, c.ArtyTarget);
+            int land = ArtyLandingRaw(c.Rider);
+            // (with the turret's elevation the shell can land anywhere from close to its full distance)
+            c.Rider.SeatPitch = ArtyPitchFor(dist, land);
+            if (dist < ArtyMinRaw || dist > land + ArtyWindowRaw || c.Rider._weaponFar == null)
+                return;
+            c.Rider.HoldFire = false;
+            try { BotCombat.TryAimAndFire(c.Rider, c.Rider._weaponFar, c.ArtyTarget, requireLineOfSight: false); }
+            finally { c.Rider.HoldFire = true; }
+        }
+
+        /// <summary>The nearest enemy (player, else bot - not one sitting in a vehicle) within ArtyPickRaw of the driver.</summary>
+        Helpers.ObjectState PickArtyTarget(RoamingAttacker d)
+        {
+            Helpers.ObjectState best = null;
+            double bd = ArtyPickRaw;
+            foreach (InfServer.Game.Player p in _arena.PlayersIngame)
+            {
+                if (p == null || p.IsDead || p.IsSpectator || p._team == d._team || p._state == null)
+                    continue;
+                if (_eol != null && _eol.IsInPioneerDropshipSafeZone(p._state.positionX, p._state.positionY))
+                    continue;
+                double dd = Helpers.distanceTo(d._state, p._state);
+                if (dd < bd) { bd = dd; best = p._state; }
+            }
+            if (best != null)
+                return best;
+            bd = ArtyPickRaw;
+            foreach (Bots.Bot b in _arena.ActiveBots)
+            {
+                if (b == null || b == d || b.IsDead || b.bCondemned || b._team == d._team || b._state == null || b.SeatVehicle != null)
+                    continue;
+                double dd = Helpers.distanceTo(d._state, b._state);
+                if (dd < bd) { bd = dd; best = b._state; }
+            }
+            return best;
+        }
+
+        /// <summary>First in an artillery driver's poll: true = it is moving to / holding at its target's landing distance.</summary>
+        public bool TankArtilleryMove(RoamingAttacker d, int now)
+        {
+            if (d == null || !d.IsTankDriverBot || !IsTankCrewTeam(d._team))
+                return false;
+            TankCrew c = _tankCrews.Find(x => ReferenceEquals(x.Driver, d));
+            if (c == null || !c.Def.Artillery || c.ArtyTarget == null)
+                return false;
+            Helpers.ObjectState t = c.ArtyTarget;
+            double dist = Helpers.distanceTo(d._state, t);
+            int land = ArtyLandingRaw(c.Rider);
+            if (dist > land * 0.9)
+            {   // too far: drive towards it on a path
+                d.ApplyNavigationApproach(t, EolHqPatrol.MakeLineClearPendingSeek(d, () => t), new BotNavigateOptions
+                {
+                    RequeueMinMs = 1500,
+                    PathStartIndex = 0,
+                    Priority = PathPriority.Combat,
+                });
+                return true;
+            }
+            if (dist < ArtyMinRaw + 80)
+            {   // too close even for a flat shot: drive away, if there's room
+                double dx = d._state.positionX - t.positionX, dy = d._state.positionY - t.positionY, dl = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
+                Helpers.ObjectState away = new Helpers.ObjectState { positionX = (short)(d._state.positionX + dx / dl * 400), positionY = (short)(d._state.positionY + dy / dl * 400) };
+                if (WideLineClearFor(d, away))
+                    SteerStraight(d, away.positionX, away.positionY);
+                else
+                    d.ApplyNavigationApproach(away, EolHqPatrol.MakeLineClearPendingSeek(d, () => away), new BotNavigateOptions
+                    {
+                        RequeueMinMs = 1500,
+                        PathStartIndex = 0,
+                        Priority = PathPriority.Combat,
+                    });
+                return true;
+            }
+            d.HoldPosition();   // (at the landing distance: the gunner fires)
+            return true;
+        }
+
         // ---------- driving: the owner's paths, fights committed to, never stuck ----------
-        sealed class TankDrive { public int LastCombat; public short X, Y; public int Since, Stage, ForceUntil; }
+        sealed class TankDrive { public int LastCombat; public short X, Y; public int Since, Stage, ForceUntil, EscapeNode = -1; }
         readonly Dictionary<Bots.Bot, TankDrive> _tankDrive = new Dictionary<Bots.Bot, TankDrive>();
 
         TankDrive DriveOf(Bots.Bot b, int now)
@@ -532,7 +774,31 @@ namespace InfServer.Script.GameType_Eol
 
         bool IsTankDriver(Bots.Bot b)
         {
-            return b != null && b.DrivesSeat && IsTankCrewTeam(b._team) && !b.IsDead;
+            return b is RoamingAttacker ra && ra.IsTankDriverBot && IsTankCrewTeam(b._team) && !b.IsDead;
+        }
+
+        /// <summary>(2026-12-05) the target this tank driver should drive for when it has none itself: its gunner's (the gunner
+        /// had a target, the route paused, and the driver sat still with nothing to drive at - "stuck"). Null = none.</summary>
+        public Helpers.ObjectState TankGunnerTargetFor(Bots.Bot driver)
+        {
+            if (!IsTankDriver(driver))
+                return null;
+            TankCrew c = _tankCrews.Find(x => ReferenceEquals(x.Driver, driver));
+            if (c == null || c.Rider == null || c.Rider.IsDead)
+                return null;
+            int now = Environment.TickCount;
+            // (2026-12-05, owner: "is it because its changing target too quick?") the driver keeps one target at least 4 s
+            if (c.StickyTarget != null && !c.StickyTarget.IsDead && !c.StickyTarget.IsSpectator && c.StickyTarget._state != null
+                && now - c.StickySince < 4000)
+                return c.StickyTarget._state;
+            InfServer.Game.Player p = c.Rider.ActivePlayerTarget;
+            if (p != null && !p.IsDead && !p.IsSpectator && p._state != null)
+            {
+                if (!ReferenceEquals(p, c.StickyTarget)) { c.StickyTarget = p; c.StickySince = now; }
+                return p._state;
+            }
+            c.StickyTarget = null;
+            return null;
         }
 
         /// <summary>A tank driver noting it is fighting (from its poll) - it stays in the fight while there's action.</summary>
@@ -589,6 +855,28 @@ namespace InfServer.Script.GameType_Eol
         /// First in a tank driver's poll: one that has hardly moved for 7 s (in a fight or not) drives back to the route; still
         /// stuck 8 s later it is put on the nearest waypoint (only where no player sees it jump). Null = fine.
         /// </summary>
+        /// <summary>(2026-12-05, owner: "make sure none get stuck on physics") 3 s barely moving = stuck (was 7); 4 s later it is
+        /// put on the route out of sight; after 10 s stuck in all, put there even in sight (a hop beats a stuck tank).</summary>
+        // (2026-12-05, owner: the Trident "jumping around") the slow tanks (Trident 1,000 / Leviathan 1,200 top speed) turning on
+        // the spot cover under 48 px in 3 s - the rescue took that for stuck and kept hauling / teleporting them. Stuck now =
+        // under 24 px in 6 s; the move onto the route only where no player sees it, never in view.
+        const int TankStuckMs = 6000, TankStuckWarpMs = 5000, TankStuckMoveRaw = 24;
+
+        /// <summary>The nearest waypoint with room for this tank that it can drive STRAIGHT to with its whole body (none: the nearest).</summary>
+        int TankEscapeNode(Bots.Bot b)
+        {
+            int need = TankRoomNeed(b), best = -1; double bd = double.MaxValue;
+            for (int i = 0; i < TankRoute.X.Length; i++)
+            {
+                if (TankRouteRoom[i] < need) continue;
+                double dx = TankRoute.X[i] * 16 + 8 - b._state.positionX, dy = TankRoute.Y[i] * 16 + 8 - b._state.positionY, d = dx * dx + dy * dy;
+                if (d >= bd || d > 900 * 900) continue;
+                if (!WideLineClearFor(b, RouteNodeRaw(TankRoute, i))) continue;
+                bd = d; best = i;
+            }
+            return best >= 0 ? best : TankNearestNode(need, b._state);
+        }
+
         public Helpers.ObjectState TankUnstickGoal(Bots.Bot b, int now)
         {
             try
@@ -596,7 +884,14 @@ namespace InfServer.Script.GameType_Eol
                 if (!IsTankDriver(b))
                     return null;
                 TankDrive t = DriveOf(b, now);
-                if (Helpers.distanceTo(b._state.positionX, b._state.positionY, t.X, t.Y) > HarrierStuckMoveRaw)
+                // (2026-12-05) holding still in a fight is on purpose (the turret does the work): never "stuck" then - the
+                // rescue moved fighting tanks onto the route, which showed as a jump
+                if (t.LastCombat != 0 && now - t.LastCombat < TankQuietMs + 500)
+                {   // (also the quiet pause after a fight before it drives on - that is on purpose too)
+                    t.X = b._state.positionX; t.Y = b._state.positionY; t.Since = now; t.Stage = 0;
+                    return null;
+                }
+                if (Helpers.distanceTo(b._state.positionX, b._state.positionY, t.X, t.Y) > TankStuckMoveRaw)
                 {
                     t.X = b._state.positionX; t.Y = b._state.positionY; t.Since = now;
                     if (t.Stage == 1 && now - t.ForceUntil >= 0)
@@ -604,7 +899,7 @@ namespace InfServer.Script.GameType_Eol
                     return t.Stage == 1 ? RouteNodeRaw(TankRoute, TankNearestNode(TankRoomNeed(b), b._state)) : null;
                 }
                 // (planted on purpose in a fight with a target in sight: not stuck - it commits; 12 s then it moves anyway)
-                int limit = t.LastCombat != 0 && now - t.LastCombat < 1500 ? 12000 : HarrierStuckMs;
+                int limit = TankStuckMs;
                 if (t.Stage == 0)
                 {
                     if (now - t.Since < limit)
@@ -612,14 +907,17 @@ namespace InfServer.Script.GameType_Eol
                     t.Stage = 1;
                     t.ForceUntil = now + 10000;
                     _routeWalk.Remove(b);
-                    Log.write(TLog.Normal, "[Eol] Tank crews: {0} stuck at {1},{2} - back to the route.", b._alias, b._state.positionX / 16, b._state.positionY / 16);
-                    return RouteNodeRaw(TankRoute, TankNearestNode(TankRoomNeed(b), b._state));
+                    t.EscapeNode = TankEscapeNode(b);
+                    Log.write(TLog.Normal, "[Eol] Tank crews: {0} stuck at {1},{2} - out to waypoint {3},{4}.", b._alias, b._state.positionX / 16, b._state.positionY / 16,
+                        TankRoute.X[t.EscapeNode], TankRoute.Y[t.EscapeNode]);
+                    return RouteNodeRaw(TankRoute, t.EscapeNode);
                 }
-                if (now - t.Since >= limit + HarrierStuckWarpMs)
+                if (now - t.Since >= limit + TankStuckWarpMs)
                 {
                     Helpers.ObjectState n = RouteNodeRaw(TankRoute, TankNearestNode(TankRoomNeed(b), b._state));
                     Helpers.ObjectState to = findOpenWarpBot(_arena, n.positionX, n.positionY, 200, 56) ?? n;
-                    if (!PlayerNear(b._state.positionX, b._state.positionY, HarrierUnseenRaw) && !PlayerNear(to.positionX, to.positionY, HarrierUnseenRaw))
+                    bool unseen = !PlayerNear(b._state.positionX, b._state.positionY, HarrierUnseenRaw) && !PlayerNear(to.positionX, to.positionY, HarrierUnseenRaw);
+                    if (unseen)
                     {
                         WarpBot(b, to);
                         try { b.Navigation?.Clear(); } catch { }
@@ -629,7 +927,7 @@ namespace InfServer.Script.GameType_Eol
                     t.Stage = 0; t.Since = now; t.X = b._state.positionX; t.Y = b._state.positionY;
                     return null;
                 }
-                return RouteNodeRaw(TankRoute, TankNearestNode(TankRoomNeed(b), b._state));
+                return RouteNodeRaw(TankRoute, t.EscapeNode >= 0 ? t.EscapeNode : TankNearestNode(TankRoomNeed(b), b._state));
             }
             catch (Exception ex) { SafeLog("tank unstick", ex); return null; }
         }

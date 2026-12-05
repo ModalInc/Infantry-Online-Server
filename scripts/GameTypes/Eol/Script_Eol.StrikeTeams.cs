@@ -83,7 +83,7 @@ namespace InfServer.Script.GameType_Eol
         static readonly string[] MixedTeamNames = { "Collective Military", "Europan Mercs", "Morgan Raiders", "Tethys Consortium", "United Moons",
             "Phobos Militarius", "Callisto Irregulars", "Ganymede Rangers",
             "Oberon Lancers", "Hyperion Guard", "Deimos Hussars", "Vesta Dragoons",
-            "Titania Wardens" };   // (2026-12-05, owner: "add another 5man squad team" - .cfg TeamInfo33)   // (2026-11-27: open world only - TeamInfo27-30)   // (the last 3: Sector C only; StarFire Corps = the vehicle squad; Low Life Thugs = the Harrier crews)
+            "Titania Wardens", "Rhea Vanguard", "Umbriel Sentinels", "Pandora Rangers" };   // (2026-12-05: + 2 more - .cfg TeamInfo38 / 39)   // (2026-12-05, owner: "add another 5 man squad public" - .cfg TeamInfo35)   // (2026-12-05, owner: "add another 5man squad team" - .cfg TeamInfo33)   // (2026-11-27: open world only - TeamInfo27-30)   // (the last 3: Sector C only; StarFire Corps = the vehicle squad; Low Life Thugs = the Harrier crews)
 
         void CreateStrikeTeams()
         {

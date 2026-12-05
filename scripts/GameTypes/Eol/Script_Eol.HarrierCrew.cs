@@ -70,6 +70,7 @@ namespace InfServer.Script.GameType_Eol
             public string Sector;   // (2026-11-26) the sector it spawned in - its Harrier drives that sector's route
             public int TeamNo;       // (2026-11-27) 0 = Low Life Thugs, 1 = the second Harrier team (HarrierTeam2Name)
             public string HomeSector;   // (2026-11-27) open world: the crew always lands, and drives, in this sector
+            public bool FixedType;   // (2026-12-05) always its own type (not the random GV-s / A2 pick)
             public short[] SpawnTile;   // (2026-11-26, owner: "spawn at different spawn points") the owner's point it last used
         }
 
@@ -387,13 +388,19 @@ namespace InfServer.Script.GameType_Eol
             // spawn. they should also be split across 2 teams. so 4 in each team") open world: two more crews on a second team
             new HarrierCrew { HarrierVeh = VehHarrierGvs, GunnerCls = ClsSquadLeader, CloseGun = ItmKamenevScv, FarGun = ItmKamenevScv, VehicleGun = ItmLawLauncher, TeamNo = 1, HomeSector = "Sector B" },
             new HarrierCrew { HarrierVeh = VehHarrierGvsA2, GunnerCls = ClsSergeant, CloseGun = ItmA2GrenadeLauncher, FarGun = ItmA2GrenadeLauncher, VehicleGun = ItmFlakShell, TeamNo = 1, HomeSector = "Sector C" },
+            // (2026-12-05, owner: "add another 2 harriers around the map in seperate teams. one GL and the other the other version")
+            new HarrierCrew { HarrierVeh = VehHarrierGvsA2, GunnerCls = ClsSergeant, CloseGun = ItmA2GrenadeLauncher, FarGun = ItmA2GrenadeLauncher, VehicleGun = ItmFlakShell, TeamNo = 2, HomeSector = "Sector A", FixedType = true },
+            new HarrierCrew { HarrierVeh = VehHarrierGvs, GunnerCls = ClsSquadLeader, CloseGun = ItmKamenevScv, FarGun = ItmKamenevScv, VehicleGun = ItmLawLauncher, TeamNo = 3, HomeSector = "Sector B", FixedType = true },
         };
 
         /// <summary>(2026-11-27) the second Harrier team (open world): bot-only, its own .cfg team (TeamInfo31).</summary>
         public const string HarrierTeam2Name = "Dust Devils";
         public Team botTeamHarrier2;
+        /// <summary>(2026-12-05) the third and fourth Harrier teams (open world, one Harrier each: .cfg TeamInfo36 / 37).</summary>
+        public const string HarrierTeam3Name = "Scrap Hawks", HarrierTeam4Name = "Red Vultures";
+        public Team botTeamHarrier3, botTeamHarrier4;
         /// <summary>Harrier teams in play: Low Life Thugs, plus the Dust Devils in the open world.</summary>
-        public static int HarrierTeamCount { get { return EolMap.OpenWorld ? 2 : 1; } }
+        public static int HarrierTeamCount { get { return EolMap.OpenWorld ? 4 : 1; } }
 
         /// <summary>The crews in play: all four in the open world (two per team), else the first two.</summary>
         List<HarrierCrew> ActiveHarrierCrews()
@@ -403,14 +410,17 @@ namespace InfServer.Script.GameType_Eol
 
         Team HarrierTeamOf(HarrierCrew c)
         {
-            return c != null && c.TeamNo == 1 && EolMap.OpenWorld && botTeamHarrier2 != null ? botTeamHarrier2 : botTeam6;
+            if (c == null || !EolMap.OpenWorld)
+                return botTeam6;
+            Team t = c.TeamNo == 1 ? botTeamHarrier2 : c.TeamNo == 2 ? botTeamHarrier3 : c.TeamNo == 3 ? botTeamHarrier4 : null;
+            return t ?? botTeam6;
         }
 
         /// <summary>(2026-11-27, owner: "random types when they spawn") a fresh Harrier is a GV-s or a GV-s A2 at random, each with
         /// its own guns (the gunner keeps his class).</summary>
         void RandomizeHarrierType(HarrierCrew c)
         {
-            if (!EolMap.OpenWorld || c == null)
+            if (!EolMap.OpenWorld || c == null || c.FixedType)
                 return;
             if (_arena._rand.Next(2) == 0)
             {
@@ -444,7 +454,7 @@ namespace InfServer.Script.GameType_Eol
             return _arena.getTerrainID(x, y) == BuildingFloorTerrain || IsIndoors(x, y) || !IsOpenConnectedGround(x, y);
         }
 
-        public bool IsHarrierCrewTeam(Team t) { return t != null && HarrierCrewEnabled && (t == botTeam6 || (t == botTeamHarrier2 && EolMap.OpenWorld)); }
+        public bool IsHarrierCrewTeam(Team t) { return t != null && HarrierCrewEnabled && (t == botTeam6 || (EolMap.OpenWorld && (t == botTeamHarrier2 || t == botTeamHarrier3 || t == botTeamHarrier4))); }
 
         /// <summary>A Harrier (with its crew inside).</summary>
         public static bool IsHarrierVeh(int vehId) { return vehId == VehHarrierGvs || vehId == VehHarrierGvsA2; }
@@ -519,8 +529,10 @@ namespace InfServer.Script.GameType_Eol
             _tickHarrierPoll = now;
             if (roamBots != null && !roamBots.ContainsKey(botTeam6))
                 roamBots.Add(botTeam6, 0);
-            if (roamBots != null && botTeamHarrier2 != null && EolMap.OpenWorld && !roamBots.ContainsKey(botTeamHarrier2))
-                roamBots.Add(botTeamHarrier2, 0);
+            if (roamBots != null && EolMap.OpenWorld)
+                foreach (Team ht in new[] { botTeamHarrier2, botTeamHarrier3, botTeamHarrier4 })
+                    if (ht != null && !roamBots.ContainsKey(ht))
+                        roamBots.Add(ht, 0);
 
             foreach (HarrierCrew c in ActiveHarrierCrews())
             {
@@ -832,6 +844,7 @@ namespace InfServer.Script.GameType_Eol
             g.SeatVehicle = c.Turret;   // (2026-12-05) in the turret seat: clients see the turret aim and fire
             ArmHarrierGuns(c, g);       // (the turret's guns, "ultra" aim)
             g.ArmorSource = _arena._server._assets.getVehicleByID(VehHarrierBotArmour);   // (2026-12-05: killable, with the Harrier's armour)
+            g.ShowHealthToAll = true;   // (its own HP shows too)
             g.bRespawn = false;
             g.DamageImmuneUntilTick = NonZeroTick(now + 1500);
             lock (_botBounty) _botBounty[g] = c.GunnerBounty;

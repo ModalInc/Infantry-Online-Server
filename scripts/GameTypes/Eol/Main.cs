@@ -624,7 +624,7 @@ namespace InfServer.Script.GameType_Eol
         public const int PirateRaidMaxConcurrentAlive = 10;   // (2026-11-16, owner) max 10 per team (was 20)
 
         /// <summary>Max concurrent defense combat bots per team (Captain + Engineer + BasicDefense).</summary>
-        public const int EolMaxConcurrentBaseDefenseBots = 10;   // local 2026-11-13: 10 per base (was 20)
+        public const int EolMaxConcurrentBaseDefenseBots = 8;   // (2026-12-05, owner: "reduce bot bases from 10 to 8"; was 10, before that 20)
         /// <summary>Three reinforcement waves of up to <see cref="PirateRaidMaxConcurrentAlive"/> concurrent (same cadence idea as alien wave).</summary>
         public const int PirateRaidSpawnBatchCount = 3;
         /// <summary>After all <see cref="PirateRaidTotalSpawns"/> grunts have been spawned and eliminated, raid cleanup runs.</summary>
@@ -6955,6 +6955,10 @@ namespace InfServer.Script.GameType_Eol
             string cmd = command.ToLowerInvariant();
             if (TrySectorModCommand(player, cmd, payload))
                 return true;
+            if (TryRhinoPitchCommand(player, cmd, payload))
+                return true;   // (2026-12-05) *rhinopitch N - Script_Eol.TankCrews.cs
+            if (TryGunDiagCommand(player, cmd))
+                return true;   // (2026-12-05) *gundiag - Script_Eol.GunDiag.cs
             if (TryTankModCommand(player, cmd, payload))
                 return true;   // (2026-12-05) *tanks [off] - Script_Eol.TankCrews.cs   // (2026-11-21) *sector a|b|c - Script_Eol.SectorVote.cs
             if (cmd.Equals("joinroster"))

@@ -775,6 +775,10 @@ namespace InfServer.Script.GameType_Eol
                 {
                     double a = k * Math.PI / 12 + (ring % 2 == 1 ? Math.PI / 24 : 0);
                     short x = (short)(nx + Math.Cos(a) * r), y = (short)(ny + Math.Sin(a) * r);
+                    // (2026-12-05: the posts follow the roaming boss - near the map edge some fell off the map, and the
+                    // tile look-up threw on every bug every tick: the error flood that brought the zone down)
+                    if (x < 48 || y < 48 || x >= _arena._levelWidth * 16 - 48 || y >= _arena._levelHeight * 16 - 48)
+                        continue;
                     bool open = true;
                     for (int oy = -16; oy <= 16 && open; oy += 16)
                         for (int ox = -16; ox <= 16 && open; ox += 16)

@@ -35,14 +35,14 @@ namespace InfServer.Script.GameType_Eol
         /// <summary>Mixed squads that fill right now.</summary>
         int MixedTeamsActive { get { return EolMap.OpenWorld ? RosterMixedTeamCount : RosterMixedTeamCount - OpenWorldExtraSquads - (s_sectorCOpen ? 0 : SectorCExtraSquads); } }
         /// <summary>(2026-11-21: a third base, like Eol Classic - Steel Wardens) (2026-11-27: the open world's 8 - Script_Eol.OpenWorldRoster.cs)</summary>
-        public static int RosterBaseTeams { get { return EolMap.OpenWorld ? 8 : 3; } }
+        public static int RosterBaseTeams { get { return EolMap.OpenWorld ? 9 : 3; } }   // (2026-12-05, owner: "add another bot base" - 9, was 8)
         public const int RosterBaseSize = EolMaxConcurrentBaseDefenseBots;   // 10
         public const int RosterAlienMainSize = 8;
-        public const int RosterVehicleSquadSize = 6;   // (2026-11-24, owner: "give them a captain on a pack ... so their team is 6")   // (2026-11-17: + the board medic on a Hoverboard) // (2026-11-17, owner: Deathboard, Shimmerboard, Drop Pack + a SciOps on a Flight Pack)
+        public const int RosterVehicleSquadSize = 5;   // (2026-12-05, owner: "make the vehicle squad 5 too" - the SciOps Flight Pack, filled last, goes) (2026-11-24, owner: "give them a captain on a pack ... so their team is 6")   // (2026-11-17: + the board medic on a Hoverboard) // (2026-11-17, owner: Deathboard, Shimmerboard, Drop Pack + a SciOps on a Flight Pack)
         /// <summary>(2026-11-16c) Storm Rangers + 5 mixed teams = 6 joinable human squads of 5-6.</summary>
-        public const int RosterMixedTeamCount = 13;   // (2026-12-05: + Titania Wardens)   // (2026-11-21: 5 + 3 that only fill while Sector C is open) (2026-11-27: + 4 open-world squads)
+        public const int RosterMixedTeamCount = 16;   // (2026-12-05: + Umbriel Sentinels, Pandora Rangers)   // (2026-12-05: + Rhea Vanguard)   // (2026-12-05: + Titania Wardens)   // (2026-11-21: 5 + 3 that only fill while Sector C is open) (2026-11-27: + 4 open-world squads)
         /// <summary>(2026-11-27) the last 4 of MixedTeamNames only play in the open world.</summary>
-        public const int OpenWorldExtraSquads = 5;   // (2026-12-05: + Titania Wardens)
+        public const int OpenWorldExtraSquads = 8;   // (2026-12-05: + Umbriel Sentinels, Pandora Rangers)   // (2026-12-05: + Rhea Vanguard)   // (2026-12-05: + Titania Wardens)
         /// <summary>(2026-11-16c, owner) a joinable squad is 5 to 6 strong, players + bots.</summary>
         public const int SquadMinSize = 5;
 

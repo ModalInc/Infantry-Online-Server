@@ -328,6 +328,10 @@ namespace InfServer.Game
         {
             x /= 16;
             y /= 16;
+            // (2026-12-05) never off the map: a look-up past the edge (a roaming boss's patrol posts) threw on every bot every
+            // tick - the error flood that brought the zone down. It gets the nearest edge tile (the map's border wall).
+            if (x < 0) x = 0; else if (x >= _levelWidth) x = _levelWidth - 1;
+            if (y < 0) y = 0; else if (y >= _levelHeight) y = _levelHeight - 1;
 
             return _tiles[(y * _levelWidth) + x];
         }

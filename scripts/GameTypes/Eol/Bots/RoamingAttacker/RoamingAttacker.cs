@@ -29,6 +29,8 @@ namespace InfServer.Script.GameType_Eol
         private InfServer.Game.Player _target;                     //The player we're currently stalking
         /// <summary>Live player combat target (for engage-cap accounting).</summary>
         public InfServer.Game.Player ActivePlayerTarget { get { return _target; } }
+        /// <summary>(2026-12-05) a tank crew's driver (Script_Eol.TankCrews.cs) - the tank itself, as a Harrier is.</summary>
+        public bool IsTankDriverBot;
         public bool InLiveCombat;
         public void ClearActivePlayerTarget() { _target = null; InLiveCombat = false; }
         public InfServer.Game.Player owner;

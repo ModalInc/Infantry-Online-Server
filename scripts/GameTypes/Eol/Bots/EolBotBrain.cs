@@ -1295,8 +1295,11 @@ namespace InfServer.Script.GameType_Eol
             if (shooter == null || gun?.Projectile == null || targetState == null)
                 return;
             Bot victim = EolBotPerception.BotAt(targetState);
-            // (2026-12-05) a shot at a seated gunner hits the gunner: gunners can be killed now (owner: "if the gunner dies, have
-            // the driver jump out on foot") - they were immune, so shots at them did nothing (the Grizzly at a Harrier)
+            // (2026-12-05, owner: "the leviathan plasma cannon isnt doing anything ... maybe it is doing damage but not updating
+            // HP") a bot shooting a gunner sitting in a vehicle hits the VEHICLE (its HP bar drops, as for a player's tank);
+            // gunners still die to splash (players' blasts hit everyone in them) and then the driver bails
+            if (victim != null && victim.SeatVehicle != null && victim.RideOn is Bot rideBot && !rideBot.IsDead && !rideBot.bCondemned)
+                victim = rideBot;
             Vehicle hitVeh = victim;
             if (victim == null && shooter._arena != null)
             {   // a turret? (their state objects aren't registered - match by reference nearby)

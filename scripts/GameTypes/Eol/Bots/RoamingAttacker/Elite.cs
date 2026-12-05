@@ -174,10 +174,19 @@ namespace InfServer.Script.GameType_Eol
 
             // (2026-11-26, owner: "if it gets stuck it should go back to driving path") a stuck Harrier leaves the fight and
             // drives back to its route (Script_Eol.HarrierCrew.cs)
+            // (2026-12-05) the Rhino: artillery - to its target's landing distance and hold (Script_Eol.TankCrews.cs)
+            if (_baseScript.TankArtilleryMove(this, now))
+                return base.poll();
             Helpers.ObjectState unstick = _baseScript.HarrierUnstickGoal(this, now) ?? _baseScript.TankUnstickGoal(this, now);   // (2026-12-05: + tanks)
             if (unstick != null)
             {
                 ClearActivePlayerTarget();
+                if (IsTankDriverBot && _baseScript.WideLineClearFor(this, unstick))
+                {   // (2026-12-05) a tank with a clear straight run out: straight there (a path hugs the walls it's stuck on)
+                    Navigation?.Clear();
+                    Script_Eol.SteerStraight(this, unstick.positionX, unstick.positionY);
+                    return base.poll();
+                }
                 bool forceU = now - _tickEliteNav > 1500;
                 if (forceU) _tickEliteNav = now;
                 ApplyNavigationApproach(unstick, EolHqPatrol.MakeLineClearPendingSeek(this, () => unstick), new BotNavigateOptions
@@ -286,6 +295,18 @@ namespace InfServer.Script.GameType_Eol
             }
 
             // (2026-11-26, owner drew them) a Low Life Thugs Harrier out of a fight drives its sector's route, looking for people
+            // (2026-12-05) a tank driver with no target of its own while its gunner is fighting: it drives for the gunner's target
+            if (IsTankDriverBot && HoldFire)
+            {
+                Helpers.ObjectState gt = _baseScript.TankGunnerTargetFor(this);
+                if (gt != null)
+                {
+                    _baseScript.NoteTankCombat(this, now);
+                    TankDriverFightMove(gt, now);
+                    return base.poll();
+                }
+            }
+
             Helpers.ObjectState route = _baseScript.HarrierRouteGoal(this, now) ?? _baseScript.TankRouteGoal(this, now);   // (2026-12-05: + the tanks, on the owner's vehicle paths)
             if (route != null)
             {

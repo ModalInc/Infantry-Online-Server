@@ -349,11 +349,35 @@ namespace InfServer.Script.GameType_Eol
             string home = HomeSectorOf(b);
             if (home != null)
             {
-                Helpers.ObjectState inHome = PickEliteSpawnPoint(home);
+                Helpers.ObjectState inHome = SquadHomeSectorOf(b._team) != null ? PickSpreadSquadSpawn(home, b._team) : PickEliteSpawnPoint(home);
                 if (inHome != null)
                     return inHome;
             }
             return PickEliteSpawnPoint();
+        }
+
+        /// <summary>(2026-12-05, owner: "make sure they spawn across the map evenly so the whole place feels alive") a squad
+        /// lands at the best of 8 spots in its home sector: the one farthest from every other squad's bots.</summary>
+        Helpers.ObjectState PickSpreadSquadSpawn(string sector, Team own)
+        {
+            List<Helpers.ObjectState> others = new List<Helpers.ObjectState>();
+            foreach (Bot o in _arena.ActiveBots)
+                if (o != null && !o.IsDead && o._state != null && o._team != null && o._team != own && SquadHomeSectorOf(o._team) != null)
+                    others.Add(o._state);
+            Helpers.ObjectState best = null; double bestD = -1;
+            for (int i = 0; i < 8; i++)
+            {
+                Helpers.ObjectState c = PickEliteSpawnPoint(sector);
+                if (c == null)
+                    continue;
+                double d = double.MaxValue;
+                foreach (Helpers.ObjectState o in others)
+                    d = Math.Min(d, Helpers.distanceTo(c, o));
+                if (d > bestD) { bestD = d; best = c; }
+                if (others.Count == 0)
+                    break;
+            }
+            return best;
         }
 
         /// <summary>Last resort: an open tile anywhere in an open sector (null only if no sector is open at all).</summary>
