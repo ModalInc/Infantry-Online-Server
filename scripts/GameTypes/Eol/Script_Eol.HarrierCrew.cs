@@ -49,7 +49,7 @@ namespace InfServer.Script.GameType_Eol
         /// <summary>(2026-12-05, owner: "i noticed the driver shoots not the gunner so the turret wasnt moving") on again: the
         /// gunner now sits IN the turret seat like a player gunner (engine Bot.SeatVehicle) - the turret turns with its aim and
         /// fires its guns; the Harrier (the Chief) only drives (Bot.HoldFire). Two names: driver and gunner, each with its bounty.</summary>
-        const bool HarrierRiderEnabled = true;
+        const bool HarrierRiderEnabled = false;   // (2026-12-06) off again with the seat: back to the pre-part-78 Harrier (both names on it, the driver fires)
         const int ItmKamenevScv = 3070, ItmLawLauncher = 3071, ItmFlakShell = 3074, ItmA2GrenadeLauncher = 3075;
 
         sealed class HarrierCrew
@@ -828,6 +828,11 @@ namespace InfServer.Script.GameType_Eol
         }
 
         /// <summary>The gunner riding in the Harrier: no body, its name and bounty under the Chief's, kept on the hull by the engine.</summary>
+        /// <summary>(2026-12-06, owner: players' games "crashing and freezing" since the vehicle changes) false = the gunner rides
+        /// on the Harrier as before 2026-12-05 instead of sitting in the turret seat: a bot in a seat (engine SeatVehicle) is the
+        /// new thing the clients handle since part 78, and the game crashes on players' PCs line up with it.</summary>
+        const bool HarrierSeatGunner = false;
+
         RoamingAttacker SpawnHarrierRider(HarrierCrew c, RoamingAttacker h, string alias, int now)
         {
             ushort veh = (ushort)c.GunnerCls;   // (its own class body - the gunner in the hatch)
@@ -841,7 +846,8 @@ namespace InfServer.Script.GameType_Eol
                 return null;
             g.RideOn = h;
             g.RideOffsetY = RiderOffsetY;
-            g.SeatVehicle = c.Turret;   // (2026-12-05) in the turret seat: clients see the turret aim and fire
+            if (HarrierSeatGunner)
+                g.SeatVehicle = c.Turret;   // (2026-12-05) in the turret seat: clients see the turret aim and fire
             ArmHarrierGuns(c, g);       // (the turret's guns, "ultra" aim)
             g.ArmorSource = _arena._server._assets.getVehicleByID(VehHarrierBotArmour);   // (2026-12-05: killable, with the Harrier's armour)
             g.ShowHealthToAll = true;   // (its own HP shows too)
