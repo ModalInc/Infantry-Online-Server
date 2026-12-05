@@ -57,6 +57,7 @@ namespace InfServer.Script.GameType_Eol
             public ushort HarrierVeh;
             public int GunnerCls;
             public int CloseGun, FarGun, MiscGun;   // (MiscGun: the bots' third slot - a short burst every 8-14 s)
+            public int VehicleGun;   // (2026-12-05) fired only at vehicles (GV-s: the LAW, A2: the flak GL); the main gun is for soldiers
             public RoamingAttacker Harrier, Chief, Gunner;
             public Vehicle Turret;   // (2026-11-26) the Harrier's turret piece, on top of the bot (the gunner's seat)
             public string ChiefAlias;   // the crew's own names while they are in the Harrier
@@ -178,11 +179,14 @@ namespace InfServer.Script.GameType_Eol
             double len = Math.Sqrt(dx * dx + dy * dy);
             if (len < 1)
                 return true;
-            double ux = dx / len, uy = dy / len, nx = -uy * 24, ny = ux * 24;
+            // (2026-12-05, owner: tanks "very smooth driving motions") as wide as the vehicle's own circle (was 24 px each side for
+            // everyone): a tank only drives straight where its whole body fits, else it takes the path round
+            double half = b._type != null && b._type.PhysicalRadius > 24 ? Math.Min(80.0, (double)b._type.PhysicalRadius) : 24;
+            double ux = dx / len, uy = dy / len, nx = -uy * half, ny = ux * half;
             for (double d = 0; d <= len; d += 8)
-                for (int k = -1; k <= 1; k++)
+                for (int k = -2; k <= 2; k++)
                 {
-                    int x = (int)(x0 + ux * d + nx * k), y = (int)(y0 + uy * d + ny * k);
+                    int x = (int)(x0 + ux * d + nx * k / 2.0), y = (int)(y0 + uy * d + ny * k / 2.0);
                     if (x < 0 || y < 0)
                         return false;
                     if (InfServer.Bots.BotCombat.IsWallFor(level, _arena.getTile(x, y), b._type))
@@ -375,12 +379,14 @@ namespace InfServer.Script.GameType_Eol
         readonly List<HarrierCrew> _harrierCrews = new List<HarrierCrew>
         {
             // (2026-11-26, owner: "they were shooting the rocket law too often") the Kamenev at every range, the LAW now and then
-            new HarrierCrew { HarrierVeh = VehHarrierGvs, GunnerCls = ClsSquadLeader, CloseGun = ItmKamenevScv, FarGun = ItmKamenevScv, MiscGun = ItmLawLauncher, TeamNo = 0, HomeSector = "Sector A" },
-            new HarrierCrew { HarrierVeh = VehHarrierGvsA2, GunnerCls = ClsSergeant, CloseGun = ItmFlakShell, FarGun = ItmA2GrenadeLauncher, TeamNo = 0, HomeSector = "Sector C" },
+            // (2026-12-05, owner: "the harrier gl should fire the flak gl only if its a vehicle, the main weapon GL is for foot
+            // soldiers. make sure the other harrier fires laws only at vehicles too. and the main weapon on foot soldiers")
+            new HarrierCrew { HarrierVeh = VehHarrierGvs, GunnerCls = ClsSquadLeader, CloseGun = ItmKamenevScv, FarGun = ItmKamenevScv, VehicleGun = ItmLawLauncher, TeamNo = 0, HomeSector = "Sector A" },
+            new HarrierCrew { HarrierVeh = VehHarrierGvsA2, GunnerCls = ClsSergeant, CloseGun = ItmA2GrenadeLauncher, FarGun = ItmA2GrenadeLauncher, VehicleGun = ItmFlakShell, TeamNo = 0, HomeSector = "Sector C" },
             // (2026-11-27, owner: "splitting up 1 harrier in sector A, 1 in Sector B, and 2 in sector C. random types when they
             // spawn. they should also be split across 2 teams. so 4 in each team") open world: two more crews on a second team
-            new HarrierCrew { HarrierVeh = VehHarrierGvs, GunnerCls = ClsSquadLeader, CloseGun = ItmKamenevScv, FarGun = ItmKamenevScv, MiscGun = ItmLawLauncher, TeamNo = 1, HomeSector = "Sector B" },
-            new HarrierCrew { HarrierVeh = VehHarrierGvsA2, GunnerCls = ClsSergeant, CloseGun = ItmFlakShell, FarGun = ItmA2GrenadeLauncher, TeamNo = 1, HomeSector = "Sector C" },
+            new HarrierCrew { HarrierVeh = VehHarrierGvs, GunnerCls = ClsSquadLeader, CloseGun = ItmKamenevScv, FarGun = ItmKamenevScv, VehicleGun = ItmLawLauncher, TeamNo = 1, HomeSector = "Sector B" },
+            new HarrierCrew { HarrierVeh = VehHarrierGvsA2, GunnerCls = ClsSergeant, CloseGun = ItmA2GrenadeLauncher, FarGun = ItmA2GrenadeLauncher, VehicleGun = ItmFlakShell, TeamNo = 1, HomeSector = "Sector C" },
         };
 
         /// <summary>(2026-11-27) the second Harrier team (open world): bot-only, its own .cfg team (TeamInfo31).</summary>
@@ -408,11 +414,11 @@ namespace InfServer.Script.GameType_Eol
                 return;
             if (_arena._rand.Next(2) == 0)
             {
-                c.HarrierVeh = VehHarrierGvs; c.CloseGun = ItmKamenevScv; c.FarGun = ItmKamenevScv; c.MiscGun = ItmLawLauncher;
+                c.HarrierVeh = VehHarrierGvs; c.CloseGun = ItmKamenevScv; c.FarGun = ItmKamenevScv; c.MiscGun = 0; c.VehicleGun = ItmLawLauncher;
             }
             else
             {
-                c.HarrierVeh = VehHarrierGvsA2; c.CloseGun = ItmFlakShell; c.FarGun = ItmA2GrenadeLauncher; c.MiscGun = 0;
+                c.HarrierVeh = VehHarrierGvsA2; c.CloseGun = ItmA2GrenadeLauncher; c.FarGun = ItmA2GrenadeLauncher; c.MiscGun = 0; c.VehicleGun = ItmFlakShell;
             }
         }
 
@@ -495,12 +501,10 @@ namespace InfServer.Script.GameType_Eol
             foreach (HarrierCrew c in ActiveHarrierCrews())
                 if (c.Rider != null)
                 {
-                    if (c.Harrier != null && !BotGone(c.Harrier) && !c.Rider.IsDead && !c.Rider.bCondemned)
-                        c.Rider.DamageImmuneUntilTick = NonZeroTick(now + 1000);
-                    else if (c.Harrier == null || BotGone(c.Harrier))
+                    if (c.Harrier == null || BotGone(c.Harrier))
                         DropHarrierRider(c);
-                    else
-                        c.Rider = null;
+                    else if (c.Rider.IsDead || c.Rider.bCondemned)
+                        BailHarrier(c, now);   // (2026-12-05, owner: its gunner killed - the pilot jumps out on foot)
                 }
             foreach (HarrierCrew c in ActiveHarrierCrews())
                 if (c.Turret != null)
@@ -802,6 +806,12 @@ namespace InfServer.Script.GameType_Eol
                 WeaponController wm = new WeaponController(b._state, new WeaponController.WeaponSettings());
                 if (wm.equip(mi)) { wm.Owner = b; EolBotBrain.SetMiscWeapon(b, wm); }
             }
+            ItemInfo vi = c.VehicleGun != 0 ? Itm(c.VehicleGun) : null;
+            if (vi != null)
+            {   // (2026-12-05) the vehicle-only gun
+                WeaponController wv = new WeaponController(b._state, new WeaponController.WeaponSettings());
+                if (wv.equip(vi)) { wv.Owner = b; EolBotBrain.SetVehicleGun(b, wv); }
+            }
             b.SkillModeOverride = "ultra";
         }
 
@@ -821,6 +831,7 @@ namespace InfServer.Script.GameType_Eol
             g.RideOffsetY = RiderOffsetY;
             g.SeatVehicle = c.Turret;   // (2026-12-05) in the turret seat: clients see the turret aim and fire
             ArmHarrierGuns(c, g);       // (the turret's guns, "ultra" aim)
+            g.ArmorSource = _arena._server._assets.getVehicleByID(VehHarrierBotArmour);   // (2026-12-05: killable, with the Harrier's armour)
             g.bRespawn = false;
             g.DamageImmuneUntilTick = NonZeroTick(now + 1500);
             lock (_botBounty) _botBounty[g] = c.GunnerBounty;
@@ -829,6 +840,40 @@ namespace InfServer.Script.GameType_Eol
                 _bots = new List<Bots.Bot>();
             _bots.Add(g);
             return g;
+        }
+
+        /// <summary>
+        /// (2026-12-05, owner: "if the gunner dies, have the driver jump out on foot ... if their own gunner dies") the gunner was
+        /// killed in the turret: the Harrier goes (no wreck, no reward) and the Chief jumps out on the spot under his name and
+        /// bounty; a new gunner comes from the dropship and they build again (PollHarrierCrew).
+        /// </summary>
+        void BailHarrier(HarrierCrew c, int now)
+        {
+            try
+            {
+                RoamingAttacker h = c.Harrier, g = c.Rider;
+                c.Rider = null;
+                c.Harrier = null;
+                if (g != null) { g.SeatVehicle = null; g.RideOn = null; }
+                c.Gunner = null;
+                if (h == null)
+                    return;
+                short x0 = h._state.positionX, y0 = h._state.positionY;
+                int bounty = BotBountyOf(h);
+                c.ChiefAlias = _arena.HandOverBotAlias(h) ?? c.ChiefAlias;
+                DropHarrierTurret(c);
+                if (!h.IsDead && !h.bCondemned)
+                    EnqueueVehicleDespawn(h, force: true);
+                Helpers.ObjectState at = findOpenWarpBot(_arena, x0, y0, 64) ?? new Helpers.ObjectState { positionX = x0, positionY = y0 };
+                c.Chief = NewHarrierCrewBot(c, ClsChiefEngineer, at, c.ChiefAlias, now);
+                c.ChiefCycled = false;   // (back in only after the dropship)
+                c.GunnerCycled = false;
+                c.BuildDoneTick = 0;
+                if (c.Chief != null) { lock (_botBounty) _botBounty[c.Chief] = bounty; c.Chief.DisplayBounty = bounty; }
+                c.NextSpawnTick = now + 5000;
+                Log.write(TLog.Normal, "[Eol] Low Life Thugs: {0}'s gunner was killed - the pilot jumped out.", HarrierName(c));
+            }
+            catch (Exception ex) { SafeLog("harrier bail", ex); }
         }
 
         /// <summary>The Harrier is gone: the rider's name goes to the gunner on foot.</summary>

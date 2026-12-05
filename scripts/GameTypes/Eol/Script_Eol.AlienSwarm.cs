@@ -60,6 +60,7 @@ namespace InfServer.Script.GameType_Eol
             public readonly Dictionary<Bots.Bot, int> Deploying = new Dictionary<Bots.Bot, int>();
             public List<Helpers.ObjectState> Posts;
             public Vehicle PostsFor;
+            public short PostsX, PostsY; public int PostsTick;   // (2026-12-05) where / when the posts were laid out round the boss
             public readonly Dictionary<Bots.Bot, int> PostOf = new Dictionary<Bots.Bot, int>();
             public readonly Dictionary<Bots.Bot, int> PostUntil = new Dictionary<Bots.Bot, int>();
             public readonly Dictionary<Bots.Bot, Helpers.ObjectState> LoiterAt = new Dictionary<Bots.Bot, Helpers.ObjectState>();
@@ -752,9 +753,16 @@ namespace InfServer.Script.GameType_Eol
         {
             if (_swarmNest == null)
                 return null;
-            if (_swarmPosts != null && _swarmPostsFor == _swarmNest)
+            // (2026-12-05, owner: "the alien swarm and pirate raiders should be following their commander/queen/king ... the
+            // commander/queen/king is the one that roams around more freely. but dont make them follow too closely") the posts
+            // are laid out round where the boss IS: once it has moved 450 px from them (at most every 12 s) they're laid out
+            // again round it and every bug picks a new one - the pack moves with its boss, loosely spread
+            int nowP = Environment.TickCount;
+            if (_swarmPosts != null && _swarmPostsFor == _swarmNest
+                && (Helpers.distanceTo(_swarmNest._state.positionX, _swarmNest._state.positionY, _sw.PostsX, _sw.PostsY) < 450 || nowP - _sw.PostsTick < 12000))
                 return _swarmPosts;
             _swarmPostsFor = _swarmNest;
+            _sw.PostsX = _swarmNest._state.positionX; _sw.PostsY = _swarmNest._state.positionY; _sw.PostsTick = nowP;
             _swarmPosts = new List<Helpers.ObjectState>();
             _swarmPostOf.Clear();
             short nx = _swarmNest._state.positionX, ny = _swarmNest._state.positionY;
@@ -762,7 +770,7 @@ namespace InfServer.Script.GameType_Eol
             // out to 560); the far rings need only open, connected ground (no straight line to the boss - that kept every post
             // in its clearing): a bug that can't get to one is moved on by the stuck rescue
             int ringNo = 0;
-            foreach (int r in new[] { 150, 330, 560, 850, 1200, 1600 })
+            foreach (int r in new[] { 180, 360, 560, 800, 1050 })   // (2026-12-05: round the boss, loosely - was out to 1600 round the spawn)
                 for (int k = 0, ring = ringNo++; k < 24; k++)
                 {
                     double a = k * Math.PI / 12 + (ring % 2 == 1 ? Math.PI / 24 : 0);
@@ -776,7 +784,7 @@ namespace InfServer.Script.GameType_Eol
                     if (open && reach && InPlayArea(x, y, 0) && !NearNewPlayerBuffer(x, y))   // (2026-11-19: no post by the players' landing zone)
                         _swarmPosts.Add(new Helpers.ObjectState { positionX = x, positionY = y });
                 }
-            Log.write(TLog.Normal, "[Eol] {0} guard posts: {1}", _sw.Title, _swarmPosts.Count);
+            Log.write(TLog.Normal, "[Eol] {0} guard posts: {1} (round {2})", _sw.Title, _swarmPosts.Count, Helpers.posToLetterCoord(nx, ny));
             return _swarmPosts;
         }
 
@@ -911,9 +919,9 @@ namespace InfServer.Script.GameType_Eol
         // (2026-11-18, owner: "it doesnt have to be a tight area either since the queen moves now. they can roam a bit")
         // (2026-12-05, owner: "not so chained to their spawn location, have them move around more freely. its okay to move
         // out far away have them act as patrol really in the area") 2000 (was 1100, before that 750)
-        public const int SwarmLeashRadius = 2000;
+        public const int SwarmLeashRadius = 1500;   // (2026-12-05: round the boss, which now roams - was 2000)
         /// <summary>Once sent back, a bug keeps walking home until it is this close to the Queen.</summary>
-        const int SwarmLeashHomeRadius = 1300;   // (2026-12-05: was 650)
+        const int SwarmLeashHomeRadius = 900;   // (2026-12-05: back to within 900 of the boss)
         /// <summary>
         /// (2026-11-17, owner: "if they are attacked they do go out of the radius to attack the person and then they come
         /// back") a bug hurt in the last 5 s goes after its attacker out to this far from the Queen, for up to 15 s after
@@ -950,8 +958,11 @@ namespace InfServer.Script.GameType_Eol
                 if (att == null || byTeam == botTeamSwarm || Helpers.distanceTo(att, _swarmNest._state) > SwarmChaseRadius)
                     continue;
                 PublishCombatCall(botTeamSwarm, hurt, byP, byV, now);
+                // (2026-12-05, owner: "if the commander/queen/king is attacked they can come help defend") the boss hit: the
+                // whole pack within 2,000 px comes (a bug hit: those within SwarmRallyRadius)
+                int rally = hurt == _swarmNest ? 2000 : SwarmRallyRadius;
                 foreach (Bots.Bot b in swarm)
-                    if (b != _swarmNest && Helpers.distanceTo(b._state, hurt._state) <= SwarmRallyRadius)
+                    if (b != _swarmNest && Helpers.distanceTo(b._state, hurt._state) <= rally)
                         _swarmChaseUntil[b] = now + SwarmChaseMs;
             }
         }

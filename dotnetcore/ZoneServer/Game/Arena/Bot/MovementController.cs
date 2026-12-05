@@ -886,6 +886,8 @@ namespace InfServer.Bots
         /// <summary>(2026-11-26, owner: "the vehicle circle under them should be the same as the harrier, so they dont jump around in
         /// physics") a big vehicle (radius 24 px and up - the Harriers, 50) stops its own radius short of a tall wall, like the client
         /// does for a player driving one; people, bugs and boards keep the 10 px gap.</summary>
+        // (2026-12-05, owner: "respects their vehicle collision circle") the vehicle's own radius - the tanks' routes keep to
+        // ground with room for it (Script_Eol.TankCrews.cs), so they don't get squeezed between walls and judder
         double WallClearance { get { return _type != null && _type.PhysicalRadius >= 24 ? _type.PhysicalRadius : ClearanceRaw; } }
 
         /// <summary>
