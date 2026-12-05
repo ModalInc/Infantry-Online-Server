@@ -425,6 +425,39 @@ namespace InfServer.Bots
         /// (+ RideOffsetY) and speed, right before its update goes out - so it never trails behind it.</summary>
         public Vehicle RideOn;
         public short RideOffsetY;
+        /// <summary>(2026-12-05, owner: "when the gunner is aiming and shooting the actual turret moves ... the driver shoots not
+        /// the gunner") a gunner bot sitting in a vehicle's turret seat (a Dependent child of a bot hull): clients are told it
+        /// is in that seat exactly like a player gunner (SC_BindVehicle), and its pose goes out as the seat's - so the turret
+        /// turns with its aim and its shots leave the turret. Set RideOn to the hull too.</summary>
+        public Vehicle SeatVehicle;
+        /// <summary>(2026-12-05) the class it shows as on the player list (PlayerEnter) - a driver bot whose own type is the
+        /// vehicle it drives (for the vehicle's movement) shows as its crew class (0 = its own type).</summary>
+        public ushort WireBaseTypeId;
+        /// <summary>A driver in a normal (engine-made) vehicle's driving seat: its own body is never sent (the client makes it
+        /// from PlayerEnter, as for a player) - it would be a second copy of the vehicle.</summary>
+        public bool DrivesSeat { get { return SeatVehicle != null && SeatVehicle._type != null && SeatVehicle._type.Type == Assets.VehInfo.Types.Car; } }
+        /// <summary>(2026-12-05) a driver whose gunner does the shooting: it keeps its guns (for ranges and the fight AI) but
+        /// never fires or turns to aim (BotCombat.TryAimAndFire).</summary>
+        public bool HoldFire;
+        /// <summary>Per client: bumped every time this bot's vehicle create is (re)sent - a seated gunner re-binds when it changes.</summary>
+        readonly Dictionary<int, int> _awareSerial = new Dictionary<int, int>();
+        int _awareSerialNext;
+        /// <summary>Per client: the (hull, gunner) aware serials this gunner was last bound into its seat at.</summary>
+        readonly Dictionary<int, long> _seatBound = new Dictionary<int, long>();
+        public int AwareSerialFor(Player p)
+        {
+            int s;
+            return p != null && _awareSerial.TryGetValue(p._id, out s) ? s : 0;
+        }
+        public bool SeatBoundAt(Player p, long key)
+        {
+            long k;
+            return p != null && _seatBound.TryGetValue(p._id, out k) && k == key;
+        }
+        public void NoteSeatBound(Player p, long key)
+        {
+            if (p != null) _seatBound[p._id] = key;
+        }
         /// <summary>(2026-11-18) never on the team list again (a vehicle bot whose rider carries on as another bot).</summary>
         public bool HideFromNamelist;
         private int[] _utilityArmorIgnore = new int[6];
@@ -535,14 +568,20 @@ namespace InfServer.Bots
             foreach (Player p in players)
             {
                 if (p != null)
+                {
                     _clientsAwareOfBot.Add(p._id);
+                    _awareSerial[p._id] = ++_awareSerialNext;
+                }
             }
         }
 
         public void MarkClientAwareOfBot(Player player)
         {
             if (player != null)
+            {
                 _clientsAwareOfBot.Add(player._id);
+                _awareSerial[player._id] = ++_awareSerialNext;
+            }
         }
 
         public void ClearClientAwareOfBot(Player player)
@@ -1339,6 +1378,11 @@ namespace InfServer.Bots
 
         public void SetAim(float angle, bool enabled = true)
         {
+            // (2026-12-05, owner: "the grizzly turret is bugged and not moving properly") a driver whose gunner shoots never
+            // turns to aim - it drives its own way and only the turret follows the target (a quick-turning hull like the
+            // Grizzly's snapped onto every target, so its turret looked frozen on it)
+            if (HoldFire && enabled)
+                return;
             _motionRequest.AimEnabled = enabled;
             if (enabled)
                 _motionRequest.AimAngle = angle;

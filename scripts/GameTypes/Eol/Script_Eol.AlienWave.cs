@@ -122,7 +122,7 @@ namespace InfServer.Script.GameType_Eol
         /// <summary>The two always-on elite roaming squads (local 2026-11-13).</summary>
         public bool IsEliteSquadTeam(Team t)
         {
-            return t != null && (t == botTeam6 || t == botTeam8 || (t == botTeamHarrier2 && EolMap.OpenWorld));
+            return t != null && (t == botTeam6 || t == botTeam8 || (t == botTeamHarrier2 && EolMap.OpenWorld) || IsTankCrewTeam(t));   // (2026-12-05: + the tank crews)
         }
 
         /// <summary>

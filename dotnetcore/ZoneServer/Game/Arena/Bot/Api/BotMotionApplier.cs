@@ -307,6 +307,8 @@ namespace InfServer.Bots
         {
             if (bot == null || weapon == null || targetState == null || bot._movement is not SteeringController steering)
                 return false;
+            if (bot.HoldFire)
+                return false;   // (2026-12-05) a driver: its gunner in the turret does the shooting
 
             if (requireLineOfSight && !BotWeaponUtil.IsWallPiercing(weapon)
                 && !ShotLineClear(bot._arena, FireHeightOf(bot), bot._state.positionX, bot._state.positionY, targetState.positionX, targetState.positionY))

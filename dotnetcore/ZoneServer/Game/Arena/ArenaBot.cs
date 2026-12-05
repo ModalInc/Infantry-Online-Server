@@ -719,6 +719,7 @@ namespace InfServer.Game
                 if (player?._client == null || player._arena != this)
                     continue;
 
+                if (bot.DrivesSeat) { bot.MarkClientAwareOfBot(player); continue; }   // (2026-12-05: a seated driver - no body)
                 SC_Vehicles vehicles = new SC_Vehicles();
                 vehicles.singleUpdate = bot;
                 if (player._client.sendReliable(vehicles))
@@ -949,10 +950,15 @@ namespace InfServer.Game
                     //  Enter, which would print "<bot> entered" again)
                     if (!IsBotNamelistKnownBy(player, bot._id))
                         SendBotNamelistEntryTo(player, bot, leaveFirst: false);
-                    SC_Vehicles vehicles = new SC_Vehicles();
-                    vehicles.singleUpdate = bot;
-                    if (player._client.sendReliable(vehicles))
-                        bot.MarkClientAwareOfBot(player);
+                    if (bot.DrivesSeat)
+                        bot.MarkClientAwareOfBot(player);   // (2026-12-05: a seated driver - no body)
+                    else
+                    {
+                        SC_Vehicles vehicles = new SC_Vehicles();
+                        vehicles.singleUpdate = bot;
+                        if (player._client.sendReliable(vehicles))
+                            bot.MarkClientAwareOfBot(player);
+                    }
                     sent++;
                 }
 
@@ -1087,10 +1093,15 @@ namespace InfServer.Game
                     known.Add(bot._id);
                 }
 
-                SC_Vehicles vehicles = new SC_Vehicles();
-                vehicles.singleUpdate = bot;
-                if (player._client.sendReliable(vehicles))
-                    bot.MarkClientAwareOfBot(player);
+                if (bot.DrivesSeat)
+                    bot.MarkClientAwareOfBot(player);   // (2026-12-05: a seated driver - no body)
+                else
+                {
+                    SC_Vehicles vehicles = new SC_Vehicles();
+                    vehicles.singleUpdate = bot;
+                    if (player._client.sendReliable(vehicles))
+                        bot.MarkClientAwareOfBot(player);
+                }
                 _botNamelistAdvertisedIds.Add(bot._id);
             }
         }

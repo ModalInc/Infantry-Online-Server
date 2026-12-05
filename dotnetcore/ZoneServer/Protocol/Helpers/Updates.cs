@@ -285,6 +285,12 @@ namespace InfServer.Protocol
 			if (string.IsNullOrEmpty(update._alias))
 				update._alias = "Bot " + update._id;
 
+			if (update.SeatVehicle != null)
+			{	// (2026-12-05) a gunner in a turret seat: routed like a player gunner
+				RouteSeatedBot(update, audience, updateTick);
+				return;
+			}
+
 			short itemID = (short)update._itemUseID;
 			// (2026-11-17, owner: cloaked Infiltrators / Black Ops / SciOps) the bot's switched-on utilities go out like a
 			// player's, so clients apply cloak / stealth / shimmer; a bot that fired in the last 3 s is out of stealth
@@ -373,6 +379,123 @@ namespace InfServer.Protocol
 			}
 
 			// LogBotWirePoseThrottled(update, updateTick);
+		}
+
+		/// <summary>
+		/// (2026-12-05, owner: "when the gunner is aiming and shooting the actual turret moves") a gunner bot in a turret seat
+		/// (Bot.SeatVehicle, a Dependent child of a bot hull). Each client gets exactly what it gets for a player gunner:
+		///   1. the gunner on the player list and its own body (as for any bot), only once the client has the hull + turret;
+		///   2. SC_BindVehicle: its body bound away, then the turret bound to it (Vehicle.playerEnter's two packets) - again
+		///      whenever the hull or the gunner was re-sent to that client;
+		///   3. its pose as the turret's (SC_PlayerUpdate on the Dependent): the turret's yaw is the gunner's aim, and a shot
+		///      (itemID) leaves the turret.
+		/// </summary>
+		static void RouteSeatedBot(Bot update, List<Player> audience, int updateTick)
+		{
+			Vehicle seat = update.SeatVehicle;
+			bool driving = seat._type != null && seat._type.Type == VehInfo.Types.Car;
+			// (2026-12-05) the vehicle the seat belongs to: a turret's parent (a bot hull - the Harrier - or a normal vehicle),
+			// or the driving seat itself (a normal, engine-made vehicle the bot drives - the tanks)
+			Vehicle hullVeh = driving ? seat : seat._parent;
+			Bot hullBot = hullVeh as Bot;
+			if (hullVeh == null || hullVeh.IsDead || hullVeh.bCondemned || seat.IsDead || seat.bCondemned || hullVeh._state == null)
+				return;
+			if (!Arena.ShouldBotAppearOnNamelist(update))
+				return;
+
+			if (driving)
+			{	// the vehicle goes where its driver goes, as with a player driving it
+				seat._state.positionX = update._state.positionX;
+				seat._state.positionY = update._state.positionY;
+				seat._state.positionZ = update._state.positionZ;
+				seat._state.velocityX = update._wireVelOverride ? update._wireVelX : update._state.velocityX;
+				seat._state.velocityY = update._wireVelOverride ? update._wireVelY : update._state.velocityY;
+				seat._state.velocityZ = update._state.velocityZ;
+				seat._state.yaw = update._state.yaw;
+				seat._state.direction = (Helpers.ObjectState.Direction)Helpers.ObjectState.EnsureBotWireDirection((ushort)update._state.direction, seat._state.velocityX, seat._state.velocityY, update._state.yaw);
+				seat._state.unk1 = update._state.unk1;
+				seat._state.health = update._state.health;
+			}
+			else
+			{	// the turret's pose: on the hull, facing the gunner's aim
+				seat._state.positionX = hullVeh._state.positionX;
+				seat._state.positionY = hullVeh._state.positionY;
+				seat._state.positionZ = hullVeh._state.positionZ;
+				seat._state.velocityX = hullVeh._state.velocityX;
+				seat._state.velocityY = hullVeh._state.velocityY;
+				seat._state.velocityZ = hullVeh._state.velocityZ;
+				seat._state.yaw = update._state.yaw;
+				seat._state.pitch = 0;
+			}
+			seat.DisplayBounty = update.DisplayBounty;
+			short itemID = (short)update._itemUseID;
+
+			for (int i = 0; i < audience.Count; i++)
+			{
+				Player player = audience[i];
+				if (player?._client == null)
+					continue;
+				if (hullBot != null && !hullBot.IsClientAwareOfBot(player))
+					continue;   // (no hull / turret on this client yet: never a seat it doesn't know; a normal vehicle every client has)
+
+				if (!update.IsClientAwareOfBot(player))
+				{
+					update._arena?.EnsureRealBotAlias(update);
+					if (string.IsNullOrEmpty(update._alias))
+						update._alias = "Bot " + update._id;
+					bool known = update._arena != null && update._arena.IsBotNamelistKnownBy(player, update._id);
+					if (!known)
+						update._arena?.SendBotNamelistEntryTo(player, update, leaveFirst: false);
+					if (!driving)
+					{	// (a driver's body is never sent: PlayerEnter makes it on the client, as for a player)
+						SC_Vehicles vehicles = new SC_Vehicles();
+						vehicles.singleUpdate = update;
+						if (!player._client.sendReliable(vehicles))
+							continue;
+					}
+					update.MarkClientAwareOfBot(player);
+				}
+
+				long key = ((long)(hullBot != null ? hullBot.AwareSerialFor(player) : 0) << 32) | (uint)update.AwareSerialFor(player);
+				if (!update.SeatBoundAt(player, key))
+				{
+					Player[] one = { player };
+					Object_VehicleBind(one, update, null);   // its own body out of sight
+					Object_VehicleBind(one, seat, update);   // and into the turret
+					update.NoteSeatBound(player, key);
+				}
+
+				if (player.IsSpectator || player._team == update._team)
+				{
+					SC_PlayerTeamUpdate tu = new SC_PlayerTeamUpdate
+					{
+						tickUpdate = updateTick,
+						player = null,
+						vehicle = seat,
+						itemID = itemID,
+						activeUtilities = null,
+						activeEquip = null,
+						bBot = false,
+						wirePlayerId = update._id
+					};
+					player._client.send(tu);
+				}
+				else
+				{
+					SC_PlayerUpdate up = new SC_PlayerUpdate
+					{
+						tickUpdate = updateTick,
+						player = null,
+						vehicle = seat,
+						itemID = itemID,
+						activeUtilities = null,
+						activeEquip = null,
+						bBot = false,
+						wirePlayerId = update._id
+					};
+					player._client.send(up);
+				}
+			}
 		}
 
 		// Debug (disabled) — BotWire pose logging helpers.

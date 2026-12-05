@@ -50,7 +50,12 @@ namespace InfServer.Protocol
 			else
 				Write((short)(Vehicle2 == null ? -1 : Vehicle2._id));
 
-			Write((short)((Vehicle1._inhabitant == null) ? 0 : Vehicle1._inhabitant._id));
+			// (2026-12-05) a bot gunner bound into a turret has no Player inhabitant: its id is its base vehicle's (Vehicle2),
+			// exactly what a player's bind carries (player id == base vehicle id)
+			if (Vehicle1._inhabitant == null && Vehicle2 is InfServer.Bots.Bot)
+				Write((short)Vehicle2._id);
+			else
+				Write((short)((Vehicle1._inhabitant == null) ? 0 : Vehicle1._inhabitant._id));
 
 			switch (Vehicle1._type.Type)
 			{

@@ -46,7 +46,10 @@ namespace InfServer.Script.GameType_Eol
         /// <summary>(2026-11-26, owner: "we were so close before?? it was Name & Name") off: the Harrier carries both names
         /// ("Chief & Gunner"), which works on every client; a stacked second line needs a second bot, and every bodiless way of
         /// doing that crashed the clients.</summary>
-        const bool HarrierRiderEnabled = false;
+        /// <summary>(2026-12-05, owner: "i noticed the driver shoots not the gunner so the turret wasnt moving") on again: the
+        /// gunner now sits IN the turret seat like a player gunner (engine Bot.SeatVehicle) - the turret turns with its aim and
+        /// fires its guns; the Harrier (the Chief) only drives (Bot.HoldFire). Two names: driver and gunner, each with its bounty.</summary>
+        const bool HarrierRiderEnabled = true;
         const int ItmKamenevScv = 3070, ItmLawLauncher = 3071, ItmFlakShell = 3074, ItmA2GrenadeLauncher = 3075;
 
         sealed class HarrierCrew
@@ -755,7 +758,9 @@ namespace InfServer.Script.GameType_Eol
             c.Harrier = h;
             AttachHarrierTurret(c, h, at);
             if (HarrierRiderEnabled)
-                c.Rider = SpawnHarrierRider(c, h, gunnerAlias, now);   // (the gunner in the hatch: its own name and bounty)
+                c.Rider = SpawnHarrierRider(c, h, gunnerAlias, now);   // (the gunner in the turret: its own name and bounty)
+            if (c.Rider != null && c.Rider.SeatVehicle != null)
+                h.HoldFire = true;   // (2026-12-05) the gunner shoots, the driver drives
             Log.write(TLog.Normal, "[Eol] Low Life Thugs: {0} and {1} got in their {2} at {3}.", chiefAlias, c.GunnerAlias,
                 HarrierName(c), Helpers.posToLetterCoord(at.positionX, at.positionY));
         }
@@ -814,6 +819,8 @@ namespace InfServer.Script.GameType_Eol
                 return null;
             g.RideOn = h;
             g.RideOffsetY = RiderOffsetY;
+            g.SeatVehicle = c.Turret;   // (2026-12-05) in the turret seat: clients see the turret aim and fire
+            ArmHarrierGuns(c, g);       // (the turret's guns, "ultra" aim)
             g.bRespawn = false;
             g.DamageImmuneUntilTick = NonZeroTick(now + 1500);
             lock (_botBounty) _botBounty[g] = c.GunnerBounty;
@@ -834,6 +841,7 @@ namespace InfServer.Script.GameType_Eol
             c.GunnerBounty = BotBountyOf(g);
             c.GunnerAlias = _arena.HandOverBotAlias(g) ?? c.GunnerAlias;
             g.RideOn = null;
+            g.SeatVehicle = null;
             if (!g.IsDead && !g.bCondemned)
                 EnqueueVehicleDespawn(g, force: true);
         }

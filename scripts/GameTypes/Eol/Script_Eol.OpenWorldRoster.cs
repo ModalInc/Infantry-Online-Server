@@ -48,6 +48,9 @@ namespace InfServer.Script.GameType_Eol
             _baseTeams.Add(botTeam1);
             _baseTeams.Add(botTeam2);
             _baseTeams.Add(botTeam3);
+            // (2026-12-05) the tank crews' team exists from the start: a team made after a player joined is unknown to
+            // that client, which then drops its gunners and their turrets (seen at the first *tanks test)
+            CreateTankTeams();
             if (!EolMap.OpenWorld)
                 return;
             foreach (string n in ExtraBaseTeamNames)

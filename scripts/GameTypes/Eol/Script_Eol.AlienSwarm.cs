@@ -669,6 +669,7 @@ namespace InfServer.Script.GameType_Eol
             if (bug == null)
                 return false;
             bug.SkillModeOverride = "veteran";
+            GiveSwarmAntiAirIfShort(bug, bug._team, pirates: false);   // (2026-12-05) 3 with SlimeSquirt
             EnableBotDropshipRespawn(bug, 0);   // (2026-11-16d) dies -> corpse -> back in the cave, same bug, no leave
             if (_bots == null)
                 _bots = new List<Bots.Bot>();
@@ -757,17 +758,22 @@ namespace InfServer.Script.GameType_Eol
             _swarmPosts = new List<Helpers.ObjectState>();
             _swarmPostOf.Clear();
             short nx = _swarmNest._state.positionX, ny = _swarmNest._state.positionY;
-            foreach (int r in new[] { 150, 280, 420, 560 })
-                for (int k = 0; k < 16; k++)
+            // (2026-12-05, owner: patrol the area, not chained to the spawn) 24 directions x 6 rings out to 1600 px (was 16 x 4
+            // out to 560); the far rings need only open, connected ground (no straight line to the boss - that kept every post
+            // in its clearing): a bug that can't get to one is moved on by the stuck rescue
+            int ringNo = 0;
+            foreach (int r in new[] { 150, 330, 560, 850, 1200, 1600 })
+                for (int k = 0, ring = ringNo++; k < 24; k++)
                 {
-                    double a = k * Math.PI / 8 + (r == 280 || r == 560 ? Math.PI / 16 : 0);
+                    double a = k * Math.PI / 12 + (ring % 2 == 1 ? Math.PI / 24 : 0);
                     short x = (short)(nx + Math.Cos(a) * r), y = (short)(ny + Math.Sin(a) * r);
                     bool open = true;
                     for (int oy = -16; oy <= 16 && open; oy += 16)
                         for (int ox = -16; ox <= 16 && open; ox += 16)
                             if (_arena.getTile((short)(x + ox), (short)(y + oy)).Blocked)
                                 open = false;
-                    if (open && WideLineClear(nx, ny, x, y) && InPlayArea(x, y, 0) && !NearNewPlayerBuffer(x, y))   // (2026-11-19: no post by the players' landing zone)
+                    bool reach = r <= 560 ? WideLineClear(nx, ny, x, y) : (!IsIndoors(x, y) && IsOpenConnectedGround(x, y));
+                    if (open && reach && InPlayArea(x, y, 0) && !NearNewPlayerBuffer(x, y))   // (2026-11-19: no post by the players' landing zone)
                         _swarmPosts.Add(new Helpers.ObjectState { positionX = x, positionY = y });
                 }
             Log.write(TLog.Normal, "[Eol] {0} guard posts: {1}", _sw.Title, _swarmPosts.Count);
@@ -847,7 +853,7 @@ namespace InfServer.Script.GameType_Eol
                 if (from >= 0)
                 {
                     double d = Helpers.distanceTo(posts[i], posts[from]);
-                    if (d >= 120 && d <= 380)
+                    if (d >= 250 && d <= 900)   // (2026-12-05: a real beat across the area - was 120-380 px)
                         near.Add(i);
                 }
             }
@@ -903,9 +909,11 @@ namespace InfServer.Script.GameType_Eol
 
         /// <summary>Swarm bugs fight anything inside this radius round the Queen; past it they break off and go back.</summary>
         // (2026-11-18, owner: "it doesnt have to be a tight area either since the queen moves now. they can roam a bit")
-        public const int SwarmLeashRadius = 1100;   // (was 750)
+        // (2026-12-05, owner: "not so chained to their spawn location, have them move around more freely. its okay to move
+        // out far away have them act as patrol really in the area") 2000 (was 1100, before that 750)
+        public const int SwarmLeashRadius = 2000;
         /// <summary>Once sent back, a bug keeps walking home until it is this close to the Queen.</summary>
-        const int SwarmLeashHomeRadius = 650;   // (was 450)
+        const int SwarmLeashHomeRadius = 1300;   // (2026-12-05: was 650)
         /// <summary>
         /// (2026-11-17, owner: "if they are attacked they do go out of the radius to attack the person and then they come
         /// back") a bug hurt in the last 5 s goes after its attacker out to this far from the Queen, for up to 15 s after
@@ -913,7 +921,7 @@ namespace InfServer.Script.GameType_Eol
         /// </summary>
         // (2026-11-18, owner: "if someone shoots they should go out and kill them, and return back to the area") farther
         // and longer (was 1500 px / 15 s), and the whole pack near the one hit goes (PollSwarmRally)
-        const int SwarmChaseRadius = 2800, SwarmChaseMs = 20000, SwarmHurtWindowMs = 5000;
+        const int SwarmChaseRadius = 3600, SwarmChaseMs = 25000, SwarmHurtWindowMs = 5000;   // (2026-12-05: was 2800 / 20 s)
         const int SwarmRallyRadius = 1000;   // bugs this close to a hurt bug / the Queen go after the shooter too
         int _tickSwarmRally { get { return _sw.TickRally; } set { _sw.TickRally = value; } }
 
@@ -1034,7 +1042,7 @@ namespace InfServer.Script.GameType_Eol
                 _swarmStuck[b] = new StuckSample { X = b._state.positionX, Y = b._state.positionY, Since = now };
                 return false;
             }
-            if (now - s.Since < 8000)
+            if (now - s.Since < 6000)   // (2026-12-05: 6 s, was 8 - never left behind a rock)
                 return false;
             _swarmStuck.Remove(b);
             Helpers.ObjectState spot = FreeSwarmPostSpot(b);
