@@ -417,13 +417,14 @@ namespace InfServer.Protocol
 				seat._state.health = update._state.health;
 			}
 			else
-			{	// the turret's pose: on the hull, facing the gunner's aim
-				seat._state.positionX = hullVeh._state.positionX;
-				seat._state.positionY = hullVeh._state.positionY;
-				seat._state.positionZ = hullVeh._state.positionZ;
-				seat._state.velocityX = hullVeh._state.velocityX;
-				seat._state.velocityY = hullVeh._state.velocityY;
-				seat._state.velocityZ = hullVeh._state.velocityZ;
+			{	// the turret's pose: on the hull (where the gunner rides - a tank's driver bot, always current), facing the gunner's aim
+				Helpers.ObjectState hs = (update.RideOn != null && update.RideOn._state != null) ? update.RideOn._state : hullVeh._state;
+				seat._state.positionX = hs.positionX;
+				seat._state.positionY = hs.positionY;
+				seat._state.positionZ = hs.positionZ;
+				seat._state.velocityX = hs.velocityX;
+				seat._state.velocityY = hs.velocityY;
+				seat._state.velocityZ = hs.velocityZ;
 				seat._state.yaw = update._state.yaw;
 				seat._state.pitch = 0;
 			}

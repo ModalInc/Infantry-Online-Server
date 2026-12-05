@@ -1376,8 +1376,31 @@ namespace InfServer.Bots
             FollowNavigationPath(fallbackSteer);
         }
 
+        int _tickSeatAim;
+        double _seatYaw = -1;
+
+        /// <summary>A turret seat's yaw: 240 directions a second towards the aim (while aiming in the last 1.5 s), else the
+        /// vehicle's own facing.</summary>
+        void SteerSeatYaw(Helpers.ObjectState vehicle, int now, int delta)
+        {
+            const double turnPerMs = 240.0 / 1000.0;
+            double want = (_motionRequest.AimEnabled && _tickSeatAim != 0 && now - _tickSeatAim < 1500) ? _motionRequest.AimAngle : vehicle.yaw;
+            if (_seatYaw < 0)
+                _seatYaw = vehicle.yaw;
+            double diff = want - _seatYaw;
+            while (diff > 120) diff -= 240;
+            while (diff < -120) diff += 240;
+            double step = turnPerMs * Math.Max(1, Math.Min(200, delta));
+            _seatYaw += Math.Abs(diff) <= step ? diff : Math.Sign(diff) * step;
+            while (_seatYaw >= 240) _seatYaw -= 240;
+            while (_seatYaw < 0) _seatYaw += 240;
+            _state.yaw = (byte)Math.Round(_seatYaw) == 240 ? (byte)0 : (byte)Math.Round(_seatYaw);
+        }
+
         public void SetAim(float angle, bool enabled = true)
         {
+            if (enabled)
+                _tickSeatAim = Environment.TickCount;
             // (2026-12-05, owner: "the grizzly turret is bugged and not moving properly") a driver whose gunner shoots never
             // turns to aim - it drives its own way and only the turret follows the target (a quick-turning hull like the
             // Grizzly's snapped onto every target, so its turret looked frozen on it)
@@ -1700,6 +1723,11 @@ namespace InfServer.Bots
                     _state.velocityX = rs.velocityX;
                     _state.velocityY = rs.velocityY;
                     _state.velocityZ = rs.velocityZ;
+                    // (2026-12-05, owner: "the turret gunners are spazzing out ... make sure they are smooth like the harrier
+                    // gunners") a gunner in a turret seat: the turret turns at a steady rate - onto its target while it is
+                    // aiming, else back to facing forward with the vehicle - never with the gunner's own walking about
+                    if (SeatVehicle != null && SeatVehicle._type != null && SeatVehicle._type.Type == Assets.VehInfo.Types.Dependent)
+                        SteerSeatYaw(rs, tickCount, delta);
                 }
 
                 // Keep Api navigator path index in sync with what steering actually advanced.

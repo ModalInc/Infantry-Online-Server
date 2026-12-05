@@ -188,6 +188,9 @@ namespace InfServer.Script.GameType_Eol
             public int AntiVehicleLeft, NextAntiVehicle;
             // (2026-12-05) the anti-air gun (flak / the aliens' SlimeSquirt): fired only at something flying
             public WeaponController AntiAir;
+            // (2026-12-05) a vehicle-only gun with no shot limit (the Harriers' LAW / flak GL): fired at any vehicle target,
+            // never at soldiers on foot
+            public WeaponController VehicleGun;
             // (2026-11-17) the third gun (melee / laser / sonic / shotgun) and its burst window
             public WeaponController Misc;
             public object DrainTarget; public int DrainUntil;   // (2026-11-18) the sidearm's energy-drain opener
@@ -397,6 +400,13 @@ namespace InfServer.Script.GameType_Eol
         public static void SetAntiAir(Bot b, WeaponController gun)
         {
             if (b != null) Get(b).AntiAir = gun;
+        }
+
+        /// <summary>(2026-12-05, owner: "the harrier gl should fire the flak gl only if its a vehicle, the main weapon GL is for
+        /// foot soldiers. make sure the other harrier fires laws only at vehicles too") the bot's vehicle-only gun.</summary>
+        public static void SetVehicleGun(Bot b, WeaponController gun)
+        {
+            if (b != null) Get(b).VehicleGun = gun;
         }
 
         public static bool HasAntiAir(Bot b)
@@ -1069,6 +1079,19 @@ namespace InfServer.Script.GameType_Eol
             Mind xm = Get(self);
             int xnow = Environment.TickCount;
 
+            // (2026-12-05) the vehicle-only gun (Harrier LAW / flak GL): at any vehicle target, as often as it can fire
+            if (xm.VehicleGun != null && IsVehicleTarget(target) && xm.VehicleGun.ableToFire() && self.CanFireWeaponNow(xm.VehicleGun))
+            {
+                int vgReach = BotWeaponUtil.GetCombatRangeRaw(xm.VehicleGun.ItemID != 0 ? AssetManager.Manager?.getItemByID(xm.VehicleGun.ItemID) : null);
+                int vgMin = BotWeaponUtil.GetMinFireRangeRaw(xm.VehicleGun);
+                if ((vgReach <= 0 || dist <= BotCombat.MaxFireDistance(vgReach, false)) && (vgMin <= 0 || dist >= vgMin)
+                    && BotCombat.TryAimAndFire(self, xm.VehicleGun, dest, requireLineOfSight: true, freezeMs: 0))
+                {
+                    _fFired++;
+                    return;
+                }
+            }
+
             // (2026-12-05) anti-air: flak (or SlimeSquirt) at anything flying, as often as the gun allows
             if (xm.AntiAir != null && IsAirTarget(target) && xm.AntiAir.ableToFire() && self.CanFireWeaponNow(xm.AntiAir))
             {
@@ -1144,7 +1167,7 @@ namespace InfServer.Script.GameType_Eol
             // misc / melee) that is waiting out the switch pause stays the choice until it has fired - the rotation changing its
             // mind meanwhile would only waste the pause (grenade and opener have their own paths above)
             WeaponController held = self.HeldWeapon;
-            if (self.HeldWeaponPending && held != null && !ReferenceEquals(held, gun) && !ReferenceEquals(held, xm.Grenade) && !ReferenceEquals(held, xm.Opener) && !ReferenceEquals(held, xm.AntiVehicle) && !ReferenceEquals(held, xm.AntiAir)
+            if (self.HeldWeaponPending && held != null && !ReferenceEquals(held, gun) && !ReferenceEquals(held, xm.Grenade) && !ReferenceEquals(held, xm.Opener) && !ReferenceEquals(held, xm.AntiVehicle) && !ReferenceEquals(held, xm.AntiAir) && !ReferenceEquals(held, xm.VehicleGun)
                 && (ReferenceEquals(held, self._weaponClose) || ReferenceEquals(held, self._weaponFar) || ReferenceEquals(held, xm.Misc) || ReferenceEquals(held, xm.Melee))
                 && GunReaches(held, dist))
             {
@@ -1272,6 +1295,8 @@ namespace InfServer.Script.GameType_Eol
             if (shooter == null || gun?.Projectile == null || targetState == null)
                 return;
             Bot victim = EolBotPerception.BotAt(targetState);
+            // (2026-12-05) a shot at a seated gunner hits the gunner: gunners can be killed now (owner: "if the gunner dies, have
+            // the driver jump out on foot") - they were immune, so shots at them did nothing (the Grizzly at a Harrier)
             Vehicle hitVeh = victim;
             if (victim == null && shooter._arena != null)
             {   // a turret? (their state objects aren't registered - match by reference nearby)

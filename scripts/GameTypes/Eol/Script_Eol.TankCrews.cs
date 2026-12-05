@@ -66,17 +66,17 @@ namespace InfServer.Script.GameType_Eol
         }
 
         /// <summary>(2026-12-05, owner) the wreck drops: Credit - 10,000 (2025), Large Energizer (107), Large Stim Pack (1652).
-        /// (Rhino: 2 x 10,000 - owner corrected it from 20,000.)</summary>
+        /// (2026-12-05, owner: "actually please remove the credits. they are too easy to kill") no credits any more.</summary>
         const int ItmCredit10k = 2025;
 
         static readonly TankCrewDef[] TankCrewDefs =
         {
             // (grid: 80 tiles a square - J9 = x 720-799, y 640-719)
-            new TankCrewDef { Veh = 139, CloseGun = 1229, FarGun = 1230, GunnerCls = ClsSquadLeader, TeamNo = 0, HomeX = 760, HomeY = 680, Drops = new[] { ItmCredit10k, 3, ItmLargeEnergizer, 2 } },   // Trident (J9): 90mm HE + 90mm Sabot
-            new TankCrewDef { Veh = 130, CloseGun = 3079, FarGun = 3079, GunnerCls = ClsSergeant, TeamNo = 1, HomeX = 200, HomeY = 120, Drops = new[] { ItmCredit10k, 1, ItmLargeEnergizer, 1 } },      // Rapier IFV (C2): ASC-Rapier Turret
-            new TankCrewDef { Veh = 127, CloseGun = 1228, FarGun = 1228, GunnerCls = ClsCaptain, FixedSeat = true, TeamNo = 2, HomeX = 1080, HomeY = 200, Drops = new[] { ItmCredit10k, 2, ItmLargeStimPack, 1 } },   // Leviathan (N3): Magma Plasma Cannon
-            new TankCrewDef { Veh = 129, CloseGun = 1225, FarGun = 1225, GunnerCls = ClsLieutenant, TeamNo = 3, HomeX = 360, HomeY = 760, Drops = new[] { ItmCredit10k, 2, ItmLargeStimPack, 2 } },    // Rhino (E10): HE Mortar
-            new TankCrewDef { Veh = 128, CloseGun = 1226, FarGun = 1226, GunnerCls = ClsSergeant, TeamNo = 4, HomeX = 1160, HomeY = 520, Drops = new[] { ItmCredit10k, 1, ItmLargeStimPack, 1 } },     // Grizzly (O7): VM Plasma Cannon
+            new TankCrewDef { Veh = 139, CloseGun = 1229, FarGun = 1230, GunnerCls = ClsSquadLeader, TeamNo = 0, HomeX = 760, HomeY = 680, Drops = new[] { ItmLargeEnergizer, 2 } },   // Trident (J9): 90mm HE + 90mm Sabot
+            new TankCrewDef { Veh = 130, CloseGun = 3079, FarGun = 3079, GunnerCls = ClsSergeant, TeamNo = 1, HomeX = 200, HomeY = 120, Drops = new[] { ItmLargeEnergizer, 1 } },      // Rapier IFV (C2): ASC-Rapier Turret
+            new TankCrewDef { Veh = 127, CloseGun = 1228, FarGun = 1228, GunnerCls = ClsCaptain, FixedSeat = true, TeamNo = 2, HomeX = 1080, HomeY = 200, Drops = new[] { ItmLargeStimPack, 1 } },   // Leviathan (N3): Magma Plasma Cannon
+            new TankCrewDef { Veh = 129, CloseGun = 1225, FarGun = 1225, GunnerCls = ClsLieutenant, TeamNo = 3, HomeX = 360, HomeY = 760, Drops = new[] { ItmLargeStimPack, 2 } },    // Rhino (E10): HE Mortar
+            new TankCrewDef { Veh = 128, CloseGun = 1226, FarGun = 1226, GunnerCls = ClsSergeant, TeamNo = 4, HomeX = 1160, HomeY = 520, Drops = new[] { ItmLargeStimPack, 1 } },     // Grizzly (O7): VM Plasma Cannon
         };
 
         sealed class TankCrew
@@ -214,8 +214,8 @@ namespace InfServer.Script.GameType_Eol
                 h.yaw = d.yaw; h.health = d.health;
                 c.Hull.DamageImmuneUntilTick = NonZeroTick(now + 1000);   // (the driver bot takes the hits)
                 c.Hull.propagateState();
-                if (c.Rider != null && !c.Rider.IsDead && !c.Rider.bCondemned)
-                    c.Rider.DamageImmuneUntilTick = NonZeroTick(now + 1000);
+                if (c.Rider != null && (c.Rider.IsDead || c.Rider.bCondemned))
+                    BailTank(c, now);   // (2026-12-05, owner: its gunner killed - the driver jumps out on foot)
             }
             if (now - _tickTankPoll < 500)
                 return;
@@ -340,7 +340,9 @@ namespace InfServer.Script.GameType_Eol
             if (c.BuildSpot == null)
             {   // its start area: the route waypoint nearest its home square (always open, roomy ground)
                 Helpers.ObjectState home = new Helpers.ObjectState { positionX = (short)(c.Def.HomeX * 16 + 8), positionY = (short)(c.Def.HomeY * 16 + 8) };
-                Helpers.ObjectState node = RouteNodeRaw(TankRoute, NearestRouteNode(TankRoute, home));
+                VehInfo tv = _arena._server._assets.getVehicleByID(c.Def.Veh);
+                int need = Math.Max(2, Math.Min(8, ((tv != null ? tv.PhysicalRadius : 48) + 15) / 16));
+                Helpers.ObjectState node = RouteNodeRaw(TankRoute, TankNearestNode(need, home));
                 c.BuildSpot = findOpenWarpBot(_arena, node.positionX, node.positionY, 200, 56) ?? node;
             }
             return c.BuildSpot == null ? null : (OpenSpotNear(c.BuildSpot.positionX, c.BuildSpot.positionY, 160) ?? c.BuildSpot);
@@ -423,10 +425,11 @@ namespace InfServer.Script.GameType_Eol
                     _arena.NextBotAlias = null;
                     if (g != null)
                     {
-                        g.RideOn = hull;
+                        g.RideOn = d;   // (2026-12-05: on the driver bot - always where the tank is, every tick; the vehicle object only updates on the script's poll, so the gunner juddered)
                         g.SeatVehicle = turret;
                         EquipCloseFar(g, c.Def.CloseGun, c.Def.FarGun);
                         g.SkillModeOverride = "ultra";
+                        g.ArmorSource = _arena._server._assets.getVehicleByID(VehHarrierBotArmour);   // (killable, with the tank's armour)
                         g.HoldFire = c.Def.FixedSeat;
                         g.bRespawn = false;
                         g.DamageImmuneUntilTick = NonZeroTick(now + 1500);
@@ -460,6 +463,62 @@ namespace InfServer.Script.GameType_Eol
             return t;
         }
 
+        /// <summary>Room (tiles) a tank needs on its route: its collision circle (Trident / Leviathan / Rapier 5, Rhino 4, Grizzly 3).</summary>
+        static int TankRoomNeed(Bots.Bot b)
+        {
+            int r = b != null && b._type != null ? b._type.PhysicalRadius : 48;
+            return Math.Max(2, Math.Min(8, (r + 15) / 16));
+        }
+
+        static bool TankNodeUsable(int i, int need)
+        {
+            if (TankRouteRoom[i] < need) return false;
+            byte[] e = TankRouteEdgeRoom[i];
+            for (int k = 0; k < e.Length; k++)
+                if (e[k] >= need && TankRouteRoom[TankRoute.Next[i][k]] >= need) return true;
+            return false;
+        }
+
+        /// <summary>The nearest waypoint with room for this tank (and a link on with room).</summary>
+        static int TankNearestNode(int need, Helpers.ObjectState at)
+        {
+            int best = -1; double bd = double.MaxValue;
+            for (int i = 0; i < TankRoute.X.Length; i++)
+            {
+                if (!TankNodeUsable(i, need)) continue;
+                double dx = TankRoute.X[i] * 16 + 8 - at.positionX, dy = TankRoute.Y[i] * 16 + 8 - at.positionY, d = dx * dx + dy * dy;
+                if (d < bd) { bd = d; best = i; }
+            }
+            return best >= 0 ? best : NearestRouteNode(TankRoute, at);
+        }
+
+        /// <summary>On along the line (the Harriers' walker), only by links with room for this tank; a dead end turns round.</summary>
+        int TankNextNode(RouteWalk w, Bots.Bot b, int need)
+        {
+            short[] nb = TankRoute.Next[w.Node];
+            byte[] er = TankRouteEdgeRoom[w.Node];
+            double hx = 0, hy = 0;
+            if (w.Prev >= 0) { hx = TankRoute.X[w.Node] - TankRoute.X[w.Prev]; hy = TankRoute.Y[w.Node] - TankRoute.Y[w.Prev]; }
+            double hl = Math.Sqrt(hx * hx + hy * hy);
+            int best = -1; double bs = double.MinValue;
+            Random rnd = _arena._rand;
+            for (int k = 0; k < nb.Length; k++)
+            {
+                int n = nb[k];
+                if (er[k] < need || TankRouteRoom[n] < need || w.Recent.Contains((short)n) || n == w.Prev)
+                    continue;
+                double dx = TankRoute.X[n] - TankRoute.X[w.Node], dy = TankRoute.Y[n] - TankRoute.Y[w.Node], dl = Math.Sqrt(dx * dx + dy * dy);
+                double score = (hl > 0 && dl > 0 ? (hx * dx + hy * dy) / (hl * dl) : 0) + rnd.NextDouble() * 0.6;
+                if (score > bs) { bs = score; best = n; }
+            }
+            if (best >= 0)
+                return best;
+            w.Recent.Clear();
+            if (w.Prev >= 0)
+                return w.Prev;
+            return TankNearestNode(need, b._state);
+        }
+
         bool IsTankDriver(Bots.Bot b)
         {
             return b != null && b.DrivesSeat && IsTankCrewTeam(b._team) && !b.IsDead;
@@ -488,9 +547,10 @@ namespace InfServer.Script.GameType_Eol
                     return null;
                 RouteWalk w;
                 _routeWalk.TryGetValue(b, out w);
+                int need = TankRoomNeed(b);
                 if (w == null || w.Route != TankRoute)
                 {
-                    w = new RouteWalk { Route = TankRoute, Node = NearestRouteNode(TankRoute, b._state), LastProgressTick = now, LastX = b._state.positionX, LastY = b._state.positionY };
+                    w = new RouteWalk { Route = TankRoute, Node = TankNearestNode(need, b._state), LastProgressTick = now, LastX = b._state.positionX, LastY = b._state.positionY };
                     _routeWalk[b] = w;
                 }
                 Helpers.ObjectState goal = RouteNodeRaw(TankRoute, w.Node);
@@ -501,7 +561,7 @@ namespace InfServer.Script.GameType_Eol
                 bool slow = now - w.LastProgressTick > 6000;
                 if (Helpers.distanceTo(b._state, goal) <= 96 || slow)
                 {
-                    int next = NextRouteNode(TankRoute, w, b);
+                    int next = TankNextNode(w, b, need);
                     w.Recent.Enqueue(w.Node);
                     while (w.Recent.Count > 8) w.Recent.Dequeue();
                     w.Prev = w.Node;
@@ -530,7 +590,7 @@ namespace InfServer.Script.GameType_Eol
                     t.X = b._state.positionX; t.Y = b._state.positionY; t.Since = now;
                     if (t.Stage == 1 && now - t.ForceUntil >= 0)
                         t.Stage = 0;
-                    return t.Stage == 1 ? RouteNodeRaw(TankRoute, NearestRouteNode(TankRoute, b._state)) : null;
+                    return t.Stage == 1 ? RouteNodeRaw(TankRoute, TankNearestNode(TankRoomNeed(b), b._state)) : null;
                 }
                 // (planted on purpose in a fight with a target in sight: not stuck - it commits; 12 s then it moves anyway)
                 int limit = t.LastCombat != 0 && now - t.LastCombat < 1500 ? 12000 : HarrierStuckMs;
@@ -542,11 +602,11 @@ namespace InfServer.Script.GameType_Eol
                     t.ForceUntil = now + 10000;
                     _routeWalk.Remove(b);
                     Log.write(TLog.Normal, "[Eol] Tank crews: {0} stuck at {1},{2} - back to the route.", b._alias, b._state.positionX / 16, b._state.positionY / 16);
-                    return RouteNodeRaw(TankRoute, NearestRouteNode(TankRoute, b._state));
+                    return RouteNodeRaw(TankRoute, TankNearestNode(TankRoomNeed(b), b._state));
                 }
                 if (now - t.Since >= limit + HarrierStuckWarpMs)
                 {
-                    Helpers.ObjectState n = RouteNodeRaw(TankRoute, NearestRouteNode(TankRoute, b._state));
+                    Helpers.ObjectState n = RouteNodeRaw(TankRoute, TankNearestNode(TankRoomNeed(b), b._state));
                     Helpers.ObjectState to = findOpenWarpBot(_arena, n.positionX, n.positionY, 200, 56) ?? n;
                     if (!PlayerNear(b._state.positionX, b._state.positionY, HarrierUnseenRaw) && !PlayerNear(to.positionX, to.positionY, HarrierUnseenRaw))
                     {
@@ -558,7 +618,7 @@ namespace InfServer.Script.GameType_Eol
                     t.Stage = 0; t.Since = now; t.X = b._state.positionX; t.Y = b._state.positionY;
                     return null;
                 }
-                return RouteNodeRaw(TankRoute, NearestRouteNode(TankRoute, b._state));
+                return RouteNodeRaw(TankRoute, TankNearestNode(TankRoomNeed(b), b._state));
             }
             catch (Exception ex) { SafeLog("tank unstick", ex); return null; }
         }
@@ -593,6 +653,42 @@ namespace InfServer.Script.GameType_Eol
                 }
             }
             catch (Exception ex) { SafeLog("tank reward", ex); }
+        }
+
+        /// <summary>(2026-12-05, owner: "if the gunner dies, have the driver jump out on foot") the gunner was killed in the
+        /// turret: the tank goes (no wreck, no reward), the driver jumps out on the spot as the Chief under his name and bounty;
+        /// a new gunner comes from the dropship and they build again.</summary>
+        void BailTank(TankCrew c, int now)
+        {
+            try
+            {
+                RoamingAttacker d = c.Driver, g = c.Rider;
+                c.Driver = c.Rider = null;
+                c.Gunner = null;
+                if (g != null) { g.SeatVehicle = null; g.RideOn = null; }
+                short x0 = d != null ? d._state.positionX : (short)0, y0 = d != null ? d._state.positionY : (short)0;
+                if (d != null)
+                {
+                    c.ChiefBounty = BotBountyOf(d);
+                    c.ChiefAlias = _arena.HandOverBotAlias(d) ?? c.ChiefAlias;
+                    d.SeatVehicle = null;
+                    if (!d.IsDead && !d.bCondemned)
+                        EnqueueVehicleDespawn(d, force: true);
+                }
+                if (c.Hull != null && !c.Hull.IsDead && !c.Hull.bCondemned)
+                    c.Hull.destroy(true);
+                c.Hull = null;
+                if (x0 == 0 && y0 == 0)
+                    return;
+                Helpers.ObjectState at = findOpenWarpBot(_arena, x0, y0, 64) ?? new Helpers.ObjectState { positionX = x0, positionY = y0 };
+                c.Chief = NewTankCrewBot(c, ClsChiefEngineer, at, c.ChiefAlias, now);
+                c.ChiefCycled = c.GunnerCycled = false;
+                c.BuildDoneTick = 0;
+                if (c.Chief != null) { lock (_botBounty) _botBounty[c.Chief] = c.ChiefBounty; c.Chief.DisplayBounty = c.ChiefBounty; }
+                c.NextSpawnTick = now + 5000;
+                Log.write(TLog.Normal, "[Eol] Tank crews: {0}'s gunner was killed - the driver jumped out.", TankName(c));
+            }
+            catch (Exception ex) { SafeLog("tank bail", ex); }
         }
 
         void OnTankVehicleLost(TankCrew c, int now)
