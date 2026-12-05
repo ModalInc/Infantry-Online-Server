@@ -682,7 +682,7 @@ namespace InfServer.Script.GameType_Eol
                 Helpers.Player_RouteChatRaw(t, name, "Support ready! @ nme = we come attack with you, @ home = we come defend with you", 0, Helpers.Chat_Type.Team);
                 Helpers.Player_RouteChatRaw(t, name, "H = medic heals you, follow = we follow you, attack = back on the bases, task = what we're doing now", 0, Helpers.Chat_Type.Team);
                 Helpers.Player_RouteChatRaw(t, name, "Engineer: mg / plasma / rocket / rocket ap / sentry / hq here = I build it (every 30 s), remove mg etc = I dismantle it", 0, Helpers.Chat_Type.Team);
-                Helpers.Player_RouteChatRaw(t, name, "Engineer: repair (or r) = I fix the vehicle you're in, or the turret next to you (once every 30 s)", 0, Helpers.Chat_Type.Team);
+                Helpers.Player_RouteChatRaw(t, name, "Engineer: repair (or r) = I fix the vehicle you're in, or the turret next to you (once every 5 s)", 0, Helpers.Chat_Type.Team);
                 if (IsStrikeTeam(t))   // (2026-11-17, owner) pick the squad's other classes
                     Helpers.Player_RouteChatRaw(t, name, "Want other classes? In the dropship say: change squad Jump Trooper, SciOps - we come to you (F11 names, once every 10 min)", 0, Helpers.Chat_Type.Team);
                 // (2026-11-17, owner) the last line: how to see this again

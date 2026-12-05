@@ -46,8 +46,8 @@ namespace InfServer.Script.GameType_Eol
         const int OrderRepair = 300;
         const int RepairOrderRadius = 250;        // a turret / parked vehicle this close to the player
         // (2026-12-05, owner: "people are laming with the vehicles, spamming repair by engy. please have it a 30 second
-        // delay between each repair") - 30 s per player AND per vehicle / turret, counted again from when the job ends
-        const int RepairOrderCooldownMs = 30000;
+        // delay between each repair"; later 5 s) - per player AND per vehicle / turret, counted again from when the job ends
+        const int RepairOrderCooldownMs = 5000;    // (2026-12-05b, owner: once every 5 s instead)
         const int RepairJobPulseMs = 1500;        // a quarter of its health every 1.5 s
         const int RepairJobMaxMs = 30000;         // at most 30 s of work on one job
         const int RepairFollowSlack = 70;         // a vehicle that drives this far off is followed again
@@ -55,7 +55,7 @@ namespace InfServer.Script.GameType_Eol
         readonly Dictionary<InfServer.Game.Player, int> _repairNext = new Dictionary<InfServer.Game.Player, int>();
         readonly Dictionary<Vehicle, int> _repairVehNext = new Dictionary<Vehicle, int>();
 
-        /// <summary>A repair job is over (done, or out of time): the player and the vehicle wait 30 s from now.</summary>
+        /// <summary>A repair job is over (done, or out of time): the player and the vehicle wait RepairOrderCooldownMs from now.</summary>
         void EndRepairJob(RoamingAttacker b, BuildJob job, int now)
         {
             _buildJobs.Remove(b);
