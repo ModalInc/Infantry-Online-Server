@@ -72,7 +72,7 @@ namespace InfServer.Script.GameType_Eol
         static readonly TankCrewDef[] TankCrewDefs =
         {
             // (grid: 80 tiles a square - J9 = x 720-799, y 640-719)
-            new TankCrewDef { Veh = 139, CloseGun = 1229, FarGun = 1230, GunnerCls = ClsSquadLeader, TeamNo = 0, HomeX = 760, HomeY = 680, Drops = new[] { ItmLargeEnergizer, 2 } },   // Trident (J9): 90mm HE + 90mm Sabot
+            new TankCrewDef { Veh = 139, CloseGun = 1229, FarGun = 1230, GunnerCls = ClsSquadLeader, TeamNo = 0, HomeX = 852, HomeY = 747, Drops = new[] { ItmLargeEnergizer, 2 } },   // Trident (852,747 - owner, was J9): 90mm HE + 90mm Sabot
             new TankCrewDef { Veh = 130, CloseGun = 3079, FarGun = 3079, GunnerCls = ClsSergeant, TeamNo = 1, HomeX = 200, HomeY = 120, Drops = new[] { ItmLargeEnergizer, 1 } },      // Rapier IFV (C2): ASC-Rapier Turret
             new TankCrewDef { Veh = 127, CloseGun = 1228, FarGun = 1228, GunnerCls = ClsCaptain, FixedSeat = true, TeamNo = 2, HomeX = 1080, HomeY = 200, Drops = new[] { ItmLargeStimPack, 1 } },   // Leviathan (N3): Magma Plasma Cannon
             new TankCrewDef { Veh = 129, CloseGun = 1225, FarGun = 1225, GunnerCls = ClsLieutenant, TeamNo = 3, HomeX = 360, HomeY = 760, Drops = new[] { ItmLargeStimPack, 2 } },    // Rhino (E10): HE Mortar
@@ -165,7 +165,7 @@ namespace InfServer.Script.GameType_Eol
                 return true;
             }
             _tanksPaused = false;
-            player.sendMessage(0, "&Tank crews on: Trident J9, Rapier C2, Leviathan N3, Rhino E10, Grizzly O7 - each lands from the dropship there and builds its vehicle.");
+            player.sendMessage(0, "&Tank crews on: Trident K10, Rapier C2, Leviathan N3, Rhino E10, Grizzly O7 - each lands from the dropship there and builds its vehicle.");
             return true;
         }
 
