@@ -45,16 +45,29 @@ namespace InfServer.Script.GameType_Eol
         // type "repair" the engy will repair whats near you. i.e if its a harrier, if its a slick, if its a turret etc.") ----------
         const int OrderRepair = 300;
         const int RepairOrderRadius = 250;        // a turret / parked vehicle this close to the player
-        const int RepairOrderCooldownMs = 10000;  // one repair order every 10 s per player
+        // (2026-12-05, owner: "people are laming with the vehicles, spamming repair by engy. please have it a 30 second
+        // delay between each repair") - 30 s per player AND per vehicle / turret, counted again from when the job ends
+        const int RepairOrderCooldownMs = 30000;
         const int RepairJobPulseMs = 1500;        // a quarter of its health every 1.5 s
         const int RepairJobMaxMs = 30000;         // at most 30 s of work on one job
         const int RepairFollowSlack = 70;         // a vehicle that drives this far off is followed again
         const int ItmBotEngyRepair = 203;         // the zone's "Bot Engy Repair Item" - a driven vehicle is fixed by its client
         readonly Dictionary<InfServer.Game.Player, int> _repairNext = new Dictionary<InfServer.Game.Player, int>();
+        readonly Dictionary<Vehicle, int> _repairVehNext = new Dictionary<Vehicle, int>();
+
+        /// <summary>A repair job is over (done, or out of time): the player and the vehicle wait 30 s from now.</summary>
+        void EndRepairJob(RoamingAttacker b, BuildJob job, int now)
+        {
+            _buildJobs.Remove(b);
+            if (job.Player != null)
+                _repairNext[job.Player] = now + RepairOrderCooldownMs;
+            if (job.Target != null)
+                _repairVehNext[job.Target] = now + RepairOrderCooldownMs;
+        }
 
         static bool IsRepairOrder(string t)
         {
-            return t == "repair" || t == "repair this" || t == "repair it" || t == "repair me" || t == "repair pls" || t == "repair plz"
+            return t == "r" || t == "repair" || t == "repair this" || t == "repair it" || t == "repair me" || t == "repair pls" || t == "repair plz"
                 || t == "fix" || t == "fix it" || t == "fix this" || t == "fix me" || t == "fix pls";
         }
 
@@ -128,6 +141,21 @@ namespace InfServer.Script.GameType_Eol
                     player.sendMessage(-1, "Squad: the engineer is already on it.");
                     return;
                 }
+            if (_repairVehNext.TryGetValue(target, out next) && now - next < 0)
+            {
+                player.sendMessage(-1, String.Format("Squad: your {0} was just repaired - wait {1} s.", VehicleTitle(target), (next - now + 999) / 1000));
+                return;
+            }
+            // (old entries for vehicles that are gone)
+            if (_repairVehNext.Count > 64)
+            {
+                List<Vehicle> gone = new List<Vehicle>();
+                foreach (KeyValuePair<Vehicle, int> kv in _repairVehNext)
+                    if (kv.Key == null || kv.Key.IsDead || kv.Key.bCondemned || now - kv.Value > 0)
+                        gone.Add(kv.Key);
+                foreach (Vehicle v in gone)
+                    _repairVehNext.Remove(v);
+            }
             Bot eng = null;
             foreach (RoamingAttacker b in EliteSquadMembers(player._team))
                 if (IsChiefEngineerBot(b) && !b.IsDead && !b.bCondemned && !_buildJobs.ContainsKey(b))
@@ -143,6 +171,7 @@ namespace InfServer.Script.GameType_Eol
             _buildJobs[eng] = new BuildJob { Player = player, Team = player._team, Kind = -1, X = target._state.positionX, Y = target._state.positionY,
                 Started = now, Target = target, Repair = true };
             _repairNext[player] = now + RepairOrderCooldownMs;
+            _repairVehNext[target] = now + RepairOrderCooldownMs;
             player.sendMessage(0, String.Format("&Squad: {0} is coming to repair your {1}{2}.", InfServer.Game.Modules.BotNameModule.GetDisplayName(eng),
                 VehicleTitle(target), inOwn ? " - hold still" : ""));
             SquadSay(eng, Pick3("on my way to fix it", "coming, hold still", "repairs coming"));
@@ -157,14 +186,14 @@ namespace InfServer.Script.GameType_Eol
             int max = t._type.Hitpoints;
             if (HealthOf(t) >= max)
             {
-                _buildJobs.Remove(b);
+                EndRepairJob(b, job, now);
                 p.sendMessage(0, String.Format("&Squad: your {0} is repaired.", VehicleTitle(t)));
                 SquadSay(b, Pick3("all fixed", "good as new", "repaired"));
                 return false;
             }
             if (job.ArrivedAt != 0 && now - job.ArrivedAt > RepairJobMaxMs)
             {
-                _buildJobs.Remove(b);
+                EndRepairJob(b, job, now);
                 p.sendMessage(-1, "Squad: that's as much as the engineer can do for now.");
                 return false;
             }
