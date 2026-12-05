@@ -161,7 +161,25 @@ namespace InfServer.Bots
         /// <summary>A wall for THIS vehicle: a ground wall it can't fly over.</summary>
         public static bool IsWallFor(LvlInfo level, LvlInfo.Tile t, VehInfo type)
         {
-            return IsGroundWall(level, t) && !CanFlyOver(level, t, type);
+            return (IsGroundWall(level, t) && !CanFlyOver(level, t, type)) || TerrainForbidden(level, t, type);
+        }
+
+        /// <summary>
+        /// (2026-12-05, owner: "make it so no vehicles can go inside, similar to how if i drove a slick it would stop me before i
+        /// went inside a building. do the same for bots") a terrain this vehicle may not roll on at all (its .veh terrain speed
+        /// "RollAllowed" = -1 - the Slick, Harriers, tanks on terrain 5 Indoors, most on Mountainous / Hilltop) is a wall for it,
+        /// exactly as the client stops a player driving it.
+        /// </summary>
+        public static bool TerrainForbidden(LvlInfo level, LvlInfo.Tile t, VehInfo type)
+        {
+            VehInfo.Car car = type as VehInfo.Car;
+            if (car == null || car.TerrainSpeeds == null || level?.TerrainLookup == null)
+                return false;
+            int look = t.TerrainLookup;
+            if (look < 0 || look >= level.TerrainLookup.Length)
+                return false;
+            int ti = level.TerrainLookup[look];
+            return ti >= 0 && ti < car.TerrainSpeeds.Length && car.TerrainSpeeds[ti] != null && car.TerrainSpeeds[ti].RollAllowed == -1;
         }
 
         static bool ShotPasses(Arena arena, LvlInfo.Tile t, int fireHeight)
