@@ -429,7 +429,47 @@ namespace InfServer.Bots
         /// the gunner") a gunner bot sitting in a vehicle's turret seat (a Dependent child of a bot hull): clients are told it
         /// is in that seat exactly like a player gunner (SC_BindVehicle), and its pose goes out as the seat's - so the turret
         /// turns with its aim and its shots leave the turret. Set RideOn to the hull too.</summary>
-        public Vehicle SeatVehicle;
+        public Vehicle SeatVehicle
+        {
+            get { return _seatVehicle; }
+            set
+            {
+                if (ReferenceEquals(value, _seatVehicle))
+                    return;
+                if (_seatVehicle != null)
+                    UnseatOnClients(_seatVehicle);
+                if (_seatVehicle != null && ReferenceEquals(_seatVehicle.SeatedBot, this))
+                    _seatVehicle.SeatedBot = null;
+                _seatVehicle = value;
+                if (value != null)
+                    value.SeatedBot = this;
+                _seatYaw = -1; _seatAimF = -1;
+            }
+        }
+        Vehicle _seatVehicle;
+
+        /// <summary>(2026-12-05) out of the seat on every client it was put in: its body back (Bind body, body) and the seat empty
+        /// (Bind seat, none) - the two packets Vehicle.playerLeave sends for a player. Only to clients it was bound for.</summary>
+        void UnseatOnClients(Vehicle seat)
+        {
+            try
+            {
+                if (_arena == null || _seatBound.Count == 0)
+                    return;
+                foreach (Player p in _arena.Players)
+                {
+                    if (p?._client == null || !_seatBound.ContainsKey(p._id))
+                        continue;
+                    Player[] one = { p };
+                    if (!IsDead && !bCondemned)
+                        Helpers.Object_VehicleBind(one, this, this);
+                    if (!seat.bCondemned)
+                        Helpers.Object_VehicleBind(one, seat, null);
+                }
+            }
+            catch (Exception ex) { Log.write(TLog.Warning, "Bot {0}: unseat: {1}", _id, ex.Message); }
+            _seatBound.Clear();
+        }
         /// <summary>(2026-12-05) the class it shows as on the player list (PlayerEnter) - a driver bot whose own type is the
         /// vehicle it drives (for the vehicle's movement) shows as its crew class (0 = its own type).</summary>
         public ushort WireBaseTypeId;
@@ -1377,30 +1417,55 @@ namespace InfServer.Bots
         }
 
         int _tickSeatAim;
-        double _seatYaw = -1;
+        double _seatYaw = -1, _seatAimF = -1;
+        /// <summary>The turret yaw a seated gunner shows (0-239) - what its seat's updates carry.</summary>
+        public byte SeatYaw { get { return _seatYaw < 0 ? _state.yaw : (byte)((int)Math.Round(_seatYaw) % 240); } }
+
+        static double Wrap240(double a)
+        {
+            if (double.IsNaN(a) || double.IsInfinity(a)) return 0;
+            a %= 240.0;
+            return a < 0 ? a + 240.0 : a;
+        }
+
+        static double Diff240(double to, double from)
+        {
+            double d = Wrap240(to) - Wrap240(from);
+            if (d > 120) d -= 240;
+            if (d < -120) d += 240;
+            return d;
+        }
 
         /// <summary>A turret seat's yaw: 240 directions a second towards the aim (while aiming in the last 1.5 s), else the
         /// vehicle's own facing.</summary>
         void SteerSeatYaw(Helpers.ObjectState vehicle, int now, int delta)
         {
-            const double turnPerMs = 240.0 / 1000.0;
-            double want = (_motionRequest.AimEnabled && _tickSeatAim != 0 && now - _tickSeatAim < 1500) ? _motionRequest.AimAngle : vehicle.yaw;
-            if (_seatYaw < 0)
-                _seatYaw = vehicle.yaw;
-            double diff = want - _seatYaw;
-            while (diff > 120) diff -= 240;
-            while (diff < -120) diff += 240;
-            double step = turnPerMs * Math.Max(1, Math.Min(200, delta));
-            _seatYaw += Math.Abs(diff) <= step ? diff : Math.Sign(diff) * step;
-            while (_seatYaw >= 240) _seatYaw -= 240;
-            while (_seatYaw < 0) _seatYaw += 240;
-            _state.yaw = (byte)Math.Round(_seatYaw) == 240 ? (byte)0 : (byte)Math.Round(_seatYaw);
+            // (2026-12-05, owner: "all the gunners move the turret SMOOTHLY and not spazzing out") the aim point is smoothed first
+            // (the human-aim wobble changed it every tick and the turret chased it), then the turret turns to it at a steady
+            // 180 directions a second - and settles exactly on it
+            const double turnPerMs = 180.0 / 1000.0;
+            int dt = Math.Max(1, Math.Min(200, delta));
+            // (the last aim it was given - every SetDrive replaces the motion request and clears its aim, so the turret flipped
+            // between the target and the hull's facing several times a second: the "spazzing")
+            double raw = (_tickSeatAim != 0 && now - _tickSeatAim < 1500) ? _lastAimAngle : vehicle.yaw;
+            if (_seatAimF < 0) _seatAimF = Wrap240(raw);
+            _seatAimF = Wrap240(_seatAimF + Diff240(raw, _seatAimF) * Math.Min(1.0, dt / 120.0));
+            if (_seatYaw < 0) _seatYaw = Wrap240(vehicle.yaw);
+            double diff = Diff240(_seatAimF, _seatYaw);
+            double step = turnPerMs * dt;
+            _seatYaw = Wrap240(_seatYaw + (Math.Abs(diff) <= step ? diff : Math.Sign(diff) * step));
+            _state.yaw = SeatYaw;
         }
+
+        float _lastAimAngle;
 
         public void SetAim(float angle, bool enabled = true)
         {
             if (enabled)
+            {
                 _tickSeatAim = Environment.TickCount;
+                _lastAimAngle = angle;
+            }
             // (2026-12-05, owner: "the grizzly turret is bugged and not moving properly") a driver whose gunner shoots never
             // turns to aim - it drives its own way and only the turret follows the target (a quick-turning hull like the
             // Grizzly's snapped onto every target, so its turret looked frozen on it)
@@ -1411,18 +1476,35 @@ namespace InfServer.Bots
                 _motionRequest.AimAngle = angle;
         }
 
+        /// <summary>(2026-12-05, owner: "if they dont have a strafe option they should not be strafing") its vehicle has strafe
+        /// thrust (the tanks and Harriers have none).</summary>
+        public bool CanStrafe
+        {
+            get
+            {
+                VehInfo.Car car = _type as VehInfo.Car;
+                return car == null || car.TerrainSpeeds == null || car.TerrainSpeeds.Length == 0 || car.TerrainSpeeds[0] == null
+                    || car.TerrainSpeeds[0].StrafeThrust > 0;
+            }
+        }
+
         public void SetDrive(float forward, float strafe, float rotate)
         {
+            bool canStrafe = CanStrafe;
             // never "stand still and only move the mouse": an idle or aim-only drive becomes a strafe shuffle
-            if (NaturalIdle && !IsDead && !bCondemned && Math.Abs(forward) < 0.08f && Math.Abs(strafe) < 0.08f
+            if (canStrafe && NaturalIdle && !IsDead && !bCondemned && Math.Abs(forward) < 0.08f && Math.Abs(strafe) < 0.08f
                 && _movement != null && !_movement.IsMovementFrozen)
                 ApplyIdleShuffle(ref forward, ref strafe);
+            if (!canStrafe)
+                strafe = 0;   // (no strafe thrust: it can't slide sideways - it turns and drives, like a player in it)
             BotWallAvoidance.AdjustDrive(this, ref forward, ref strafe, ref rotate);
             _motionRequest = BotMotionRequest.Drive(forward, strafe, rotate);
         }
 
         public void Strafe(float amount)
         {
+            if (!CanStrafe)
+                amount = 0;   // (2026-12-05: no strafe thrust, no strafing)
             _motionRequest = BotMotionRequest.Drive(_motionRequest.DriveForward, amount, _motionRequest.DriveRotate);
             if (_motionRequest.Kind != BotMotionKind.Drive)
                 _motionRequest = BotMotionRequest.Drive(0f, amount, 0f);
@@ -1557,6 +1639,8 @@ namespace InfServer.Bots
         /// </summary>
         public override void destroy(bool bRestoreBase, bool bRemove)
         {
+            // (2026-12-05) a seated bot leaves its seat on every client before it goes (as a player leaves a vehicle)
+            try { if (_seatVehicle != null) SeatVehicle = null; } catch { }
             // Drop path / steer before arena teardown (safe if kill() already cleared).
             try
             {

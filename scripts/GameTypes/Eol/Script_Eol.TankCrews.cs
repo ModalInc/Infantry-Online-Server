@@ -43,7 +43,7 @@ namespace InfServer.Script.GameType_Eol
         const int TankTeamCap = 4;
         /// <summary>A tank in a fight stays in it; once it has been quiet this long it drives on along the route (owner: "they
         /// should commit to the fight for a while and if action stops then they decide to move on").</summary>
-        const int TankQuietMs = 4000;
+        const int TankQuietMs = 6000;   // (2026-12-05: 6 s, was 4)
 
         /// <summary>Make the five teams (called once at start, with the other bot teams).</summary>
         void CreateTankTeams()
@@ -90,6 +90,7 @@ namespace InfServer.Script.GameType_Eol
             public int ChiefBounty, GunnerBounty;
             public Helpers.ObjectState BuildSpot;
             public int BuildDoneTick, NextSpawnTick;
+            public bool LostPending;   // (2026-12-05) the driver died: handled on the next poll, never inside the death hook
         }
 
         readonly List<TankCrew> _tankCrews = new List<TankCrew>();
@@ -206,8 +207,18 @@ namespace InfServer.Script.GameType_Eol
             // every tick: each vehicle on its driver (its server state - the turret and the gunner ride on it)
             foreach (TankCrew c in _tankCrews)
             {
+                if (c.LostPending)
+                {
+                    c.LostPending = false;
+                    OnTankVehicleLost(c, now);
+                    continue;
+                }
                 if (c.Hull == null || c.Driver == null || BotGone(c.Driver) || c.Hull.IsDead || c.Hull.bCondemned)
                     continue;
+                // (2026-12-05, owner: "make sure they are always shooting. not driving around aimlessly") the gunner busy in a
+                // fight counts as the tank's fight - the driver holds and fights instead of driving off along the route
+                if (c.Rider != null && !c.Rider.IsDead && c.Rider.InLiveCombat)
+                    NoteTankCombat(c.Driver, now);
                 Helpers.ObjectState d = c.Driver._state, h = c.Hull._state;
                 h.positionX = d.positionX; h.positionY = d.positionY; h.positionZ = d.positionZ;
                 h.velocityX = d.velocityX; h.velocityY = d.velocityY; h.velocityZ = d.velocityZ;
@@ -634,7 +645,10 @@ namespace InfServer.Script.GameType_Eol
             TankCrew c = _tankCrews.Find(x => ReferenceEquals(x.Driver, dead));
             if (c == null)
                 return false;
-            OnTankVehicleLost(c, Environment.TickCount);
+            // (2026-12-05, owner: "the zone crashed ... make sure that does not happen") the wreck, the crew on foot and the
+            // vehicle teardown happen on the next poll - making bots and removing vehicles inside the death hook is what the
+            // Harriers queue too (PollPendingHarrierFoot)
+            c.LostPending = true;
             return true;
         }
 

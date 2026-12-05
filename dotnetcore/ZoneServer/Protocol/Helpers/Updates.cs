@@ -425,7 +425,7 @@ namespace InfServer.Protocol
 				seat._state.velocityX = hs.velocityX;
 				seat._state.velocityY = hs.velocityY;
 				seat._state.velocityZ = hs.velocityZ;
-				seat._state.yaw = update._state.yaw;
+				seat._state.yaw = update.SeatYaw;   // (2026-12-05: the smoothed turret yaw - nothing else can bump it)
 				seat._state.pitch = 0;
 			}
 			seat.DisplayBounty = update.DisplayBounty;
