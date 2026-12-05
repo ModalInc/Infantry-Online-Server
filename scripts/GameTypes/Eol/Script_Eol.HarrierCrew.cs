@@ -49,7 +49,7 @@ namespace InfServer.Script.GameType_Eol
         /// <summary>(2026-12-05, owner: "i noticed the driver shoots not the gunner so the turret wasnt moving") on again: the
         /// gunner now sits IN the turret seat like a player gunner (engine Bot.SeatVehicle) - the turret turns with its aim and
         /// fires its guns; the Harrier (the Chief) only drives (Bot.HoldFire). Two names: driver and gunner, each with its bounty.</summary>
-        const bool HarrierRiderEnabled = false;   // (2026-12-06) off again with the seat: back to the pre-part-78 Harrier (both names on it, the driver fires)
+        const bool HarrierRiderEnabled = true;
         const int ItmKamenevScv = 3070, ItmLawLauncher = 3071, ItmFlakShell = 3074, ItmA2GrenadeLauncher = 3075;
 
         sealed class HarrierCrew
@@ -522,7 +522,7 @@ namespace InfServer.Script.GameType_Eol
                     if (c.Harrier != null && !BotGone(c.Harrier) && !c.Turret.IsDead && !c.Turret.bCondemned)
                         c.Harrier.propagateState();   // (the turret's server state follows the hull - hits on it land right)
                     else
-                        DropHarrierTurret(c);
+                        DropHarrierTurret(c, immediate: true);   // (2026-12-06: its Harrier is gone - the turret goes this tick)
                 }
             if (now - _tickHarrierPoll < 500)
                 return;
@@ -828,11 +828,6 @@ namespace InfServer.Script.GameType_Eol
         }
 
         /// <summary>The gunner riding in the Harrier: no body, its name and bounty under the Chief's, kept on the hull by the engine.</summary>
-        /// <summary>(2026-12-06, owner: players' games "crashing and freezing" since the vehicle changes) false = the gunner rides
-        /// on the Harrier as before 2026-12-05 instead of sitting in the turret seat: a bot in a seat (engine SeatVehicle) is the
-        /// new thing the clients handle since part 78, and the game crashes on players' PCs line up with it.</summary>
-        const bool HarrierSeatGunner = false;
-
         RoamingAttacker SpawnHarrierRider(HarrierCrew c, RoamingAttacker h, string alias, int now)
         {
             ushort veh = (ushort)c.GunnerCls;   // (its own class body - the gunner in the hatch)
@@ -846,8 +841,7 @@ namespace InfServer.Script.GameType_Eol
                 return null;
             g.RideOn = h;
             g.RideOffsetY = RiderOffsetY;
-            if (HarrierSeatGunner)
-                g.SeatVehicle = c.Turret;   // (2026-12-05) in the turret seat: clients see the turret aim and fire
+            g.SeatVehicle = c.Turret;   // (2026-12-05) in the turret seat: clients see the turret aim and fire
             ArmHarrierGuns(c, g);       // (the turret's guns, "ultra" aim)
             g.ArmorSource = _arena._server._assets.getVehicleByID(VehHarrierBotArmour);   // (2026-12-05: killable, with the Harrier's armour)
             g.ShowHealthToAll = true;   // (its own HP shows too)
@@ -879,10 +873,17 @@ namespace InfServer.Script.GameType_Eol
                     return;
                 short x0 = h._state.positionX, y0 = h._state.positionY;
                 int bounty = BotBountyOf(h);
+                // (2026-12-06, owner: games crashing in fights) strict order, all in this poll: the turret goes first (its
+                // gunner is already out of the seat), then the Harrier leaves the player list, then the Harrier goes. Before,
+                // the Harrier left the player list while its turret stayed on the clients for seconds (queued despawn) - a
+                // turret with a parent the game no longer knows, which crashed it on the next explosion.
+                DropHarrierTurret(c, immediate: true);
                 c.ChiefAlias = _arena.HandOverBotAlias(h) ?? c.ChiefAlias;
-                DropHarrierTurret(c);
                 if (!h.IsDead && !h.bCondemned)
-                    EnqueueVehicleDespawn(h, force: true);
+                {
+                    try { h.destroy(true); }
+                    catch (Exception ex) { SafeLog("harrier bail destroy", ex); }
+                }
                 Helpers.ObjectState at = findOpenWarpBot(_arena, x0, y0, 64) ?? new Helpers.ObjectState { positionX = x0, positionY = y0 };
                 c.Chief = NewHarrierCrewBot(c, ClsChiefEngineer, at, c.ChiefAlias, now);
                 c.ChiefCycled = false;   // (back in only after the dropship)
@@ -903,23 +904,36 @@ namespace InfServer.Script.GameType_Eol
             if (g == null)
                 return;
             c.GunnerBounty = BotBountyOf(g);
-            c.GunnerAlias = _arena.HandOverBotAlias(g) ?? c.GunnerAlias;
-            g.RideOn = null;
+            // (2026-12-06) out of the seat on every client BEFORE it leaves the player list - a seat whose gunner the game
+            // no longer knows crashed it
             g.SeatVehicle = null;
+            g.RideOn = null;
+            c.GunnerAlias = _arena.HandOverBotAlias(g) ?? c.GunnerAlias;
             if (!g.IsDead && !g.bCondemned)
                 EnqueueVehicleDespawn(g, force: true);
         }
 
-        void DropHarrierTurret(HarrierCrew c)
+        /// <summary>immediate = from the poll only (never inside a death hook): the turret goes now, not seconds later from the
+        /// despawn queue, so no client ever holds a turret whose Harrier is gone.</summary>
+        void DropHarrierTurret(HarrierCrew c, bool immediate = false)
         {
             Vehicle t = c.Turret;
             c.Turret = null;
-            if (t == null)
+            if (t == null || t.IsDead || t.bCondemned)
                 return;
-            // (never edit the hull's child list here - the engine may be walking it as the hull dies; a destroyed parent
-            // destroys its children itself, and a condemned child is skipped)
-            if (!t.IsDead && !t.bCondemned)
+            if (t.SeatedBot != null)
+                t.SeatedBot.SeatVehicle = null;   // (its gunner out of the seat on every client first)
+            if (!immediate)
+            {   // (never edit the hull's child list here - the engine may be walking it as the hull dies; a destroyed parent
+                // destroys its children itself, and a condemned child is skipped)
                 EnqueueVehicleDespawn(t, force: true);
+                return;
+            }
+            try { t.destroy(false, true); }
+            catch (Exception ex) { SafeLog("harrier turret", ex); }
+            Vehicle hull = t._parent;
+            if (hull != null && hull._childs != null)
+                hull._childs.Remove(t);
         }
 
         /// <summary>

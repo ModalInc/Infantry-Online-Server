@@ -503,6 +503,24 @@ namespace InfServer.Bots
         {
             if (p != null) _seatBound[p._id] = key;
         }
+        /// <summary>(2026-12-06, owner: games crashing in fights) out of the seat on ONE client, before that client is told
+        /// this bot left (a list refresh): a seat whose gunner the game no longer knows crashes it. RouteSeatedBot binds it
+        /// again once the client has it back.</summary>
+        public void UnseatOnClient(Player p)
+        {
+            if (p?._client == null || _seatVehicle == null || !_seatBound.ContainsKey(p._id))
+                return;
+            try
+            {
+                Player[] one = { p };
+                if (!IsDead && !bCondemned)
+                    Helpers.Object_VehicleBind(one, this, this);
+                if (!_seatVehicle.bCondemned)
+                    Helpers.Object_VehicleBind(one, _seatVehicle, null);
+            }
+            catch (Exception ex) { Log.write(TLog.Warning, "Bot {0}: unseat for one: {1}", _id, ex.Message); }
+            _seatBound.Remove(p._id);
+        }
         /// <summary>(2026-11-18) never on the team list again (a vehicle bot whose rider carries on as another bot).</summary>
         public bool HideFromNamelist;
         private int[] _utilityArmorIgnore = new int[6];
@@ -1615,7 +1633,11 @@ namespace InfServer.Bots
         /// Causes the vehicle to die
         /// </summary>
         public override void kill(Player killer, int weaponID)
-        {   //Die, and then cease movement
+        {   // (2026-12-06, owner: games crashing in fights) a seated bot (a gunner in a turret) gets out of the seat on every
+            // client BEFORE it dies - while still alive, so its body comes back - as a player leaves a vehicle. It used to die
+            // in the seat and stay bound until the script noticed.
+            try { if (_seatVehicle != null) SeatVehicle = null; } catch { }
+            //Die, and then cease movement
             _state.health = 0;
             _tickDead = Environment.TickCount;
             _killedByPlayer = killer != null;

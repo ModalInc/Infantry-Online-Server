@@ -134,7 +134,7 @@ namespace InfServer.Script.GameType_Eol
         /// <summary>The cave in tiles (Pioneer's cave box, moved with the cave on Classic).</summary>
         static int CaveTX(int pioneerTile) { return pioneerTile + EolMap.CaveTileX - 1639; }
         static int CaveTY(int pioneerTile) { return pioneerTile + EolMap.CaveTileY - 418; }
-        public const int SwarmDefenders = 9;   // (2026-12-05, owner: "drop the pirate raiders to 10 from 13. and alien swarm to 10 from 13" - 9 + the boss; was 12)
+        public const int SwarmDefenders = 7;   // (2026-12-06, owner: "pirate raiders from 10 to 8, and alien swarm from 10 to 8 too" - 7 + the boss; 2026-12-05: 9; was 12)
         public const int SwarmRewardCash = 24525, SwarmRewardExp = 6500,   /* (2026-11-17, owner; was 95k / 12k) (2026-11-19, owner: cash 31,200 -> 24,525) */ SwarmRewardPoints = EolBotHqDestroyPointsPerPlayer;   // (2026-11-16f, owner: was 90k / 13k)
         const int SwarmReturnMs = 5 * 60 * 1000;
         const int SwarmFirstDelayMs = 60 * 1000;      // first nest a minute after the match is running

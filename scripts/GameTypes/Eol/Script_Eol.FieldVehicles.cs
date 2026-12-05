@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 using InfServer.Game;
@@ -36,22 +36,15 @@ namespace InfServer.Script.GameType_Eol
             // (2026-11-28 owner) the Atlas at 767,144 is gone: the map already has Atlas spawns at 717,138 and in I9
             // (2026-11-30, owner: "spawn the apc in these locations ... and then spawn the slick at these locations ... and remove
             // all the k6 vehicles") parked Civilian APCs and Slicks for players (the K6 test row is gone)
+            // (2026-12-06, owner: "remove all ATLAS, and remove all Slicks") the 4 parked Slicks and 4 parked Atlases are gone
             new FieldVehicle { VehId = 810, TileX = 417, TileY = 405, Name = "Civilian APC" },
             new FieldVehicle { VehId = 810, TileX = 991, TileY = 218, Name = "Civilian APC" },
             new FieldVehicle { VehId = 810, TileX = 828, TileY = 628, Name = "Civilian APC" },   // (2026-12-03 owner) was 826,632
-            new FieldVehicle { VehId = 809, TileX = 869, TileY = 430, Name = "Slick" },
-            new FieldVehicle { VehId = 809, TileX = 651, TileY = 700, Name = "Slick" },   // (2026-12-03 owner) was 645,688
-            new FieldVehicle { VehId = 809, TileX = 1295, TileY = 517, Name = "Slick" },
             // (2026-12-03, owner: "make a slick spawn at 814,697 ... and a APC next to it, to the right")
-            new FieldVehicle { VehId = 809, TileX = 814, TileY = 697, Name = "Slick", Exact = true },
             new FieldVehicle { VehId = 810, TileX = 824, TileY = 697, Name = "Civilian APC", Exact = true },   // (2026-12-03 owner: "stacked ... more space") exact tiles, 10 apart (a random open spot within 160 px put them on top of each other)
             // (2026-12-04, owner: "the atlas spawns, if someone flew the plane up and jumped out, it spawns another one under it.
             // please fix it so only spawns once. and has the same respawn logic as harrier etc.") the 4 .lio Atlas hides
             // (Atlas1-4: no area, up to 4 in the level - a new one came as soon as the old one left) are gone; parked here
-            new FieldVehicle { VehId = VehAtlas, TileX = 719, TileY = 138, Name = "Atlas", Exact = true },
-            new FieldVehicle { VehId = VehAtlas, TileX = 693, TileY = 719, Name = "Atlas", Exact = true },
-            new FieldVehicle { VehId = VehAtlas, TileX = 99,  TileY = 674, Name = "Atlas", Exact = true },
-            new FieldVehicle { VehId = VehAtlas, TileX = 186, TileY = 86,  Name = "Atlas", Exact = true },
         };
 
         /// <summary>(2026-11-27, owner: "spawn dart bikes, 6 of them ... side by side ... stack them to the east from that") each row
