@@ -42,6 +42,7 @@ namespace InfServer.Script.GameType_Eol
             new FieldVehicle { VehId = 810, TileX = 828, TileY = 628, Name = "Civilian APC" },   // (2026-12-03 owner) was 826,632
             // (2026-12-03, owner: "make a slick spawn at 814,697 ... and a APC next to it, to the right")
             new FieldVehicle { VehId = 810, TileX = 824, TileY = 697, Name = "Civilian APC", Exact = true },   // (2026-12-03 owner: "stacked ... more space") exact tiles, 10 apart (a random open spot within 160 px put them on top of each other)
+            new FieldVehicle { VehId = 810, TileX = 773, TileY = 237, Name = "Civilian APC", Exact = true },   // (2026-12-06 owner: "add a APC spawn at 773,237" - by the new island)
             // (2026-12-04, owner: "the atlas spawns, if someone flew the plane up and jumped out, it spawns another one under it.
             // please fix it so only spawns once. and has the same respawn logic as harrier etc.") the 4 .lio Atlas hides
             // (Atlas1-4: no area, up to 4 in the level - a new one came as soon as the old one left) are gone; parked here
