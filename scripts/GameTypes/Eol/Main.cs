@@ -2171,7 +2171,8 @@ namespace InfServer.Script.GameType_Eol
             if (PollSkipDueToKothInterval(now))
                 return true;
 
-            PollBalancePrivateTeams(playing);
+            // (2026-12-08, owner: "remove those class limits to the team for pub and private, and public max limit real players
+            // should also be removed") no more 3/4-player team cap: PollBalancePrivateTeams is no longer called.
             PollBotPopulationCaps(botPop);
 
             if (_arena._bGameRunning)
@@ -8140,8 +8141,7 @@ namespace InfServer.Script.GameType_Eol
         {
             if (team == null || string.IsNullOrEmpty(team._name))
                 return true;
-            if (!OneEngineerAllowsJoin(player, team))
-                return false;   // (2026-12-05) one engineer per team
+            // (2026-12-08, owner: remove the class limits for pub and private teams) the one-engineer-per-team join check is off.
 
             // (2026-11-16, owner) the roaming squads (8 max, 2026-11-16b) take players: a bot makes room, and with a player on the
             // team the bots go attack bases with them. Full = 8 players.
@@ -8474,8 +8474,7 @@ namespace InfServer.Script.GameType_Eol
                 player.sendMessage(0, "You can't change class while in a vehicle - get out first.");
                 return false;
             }
-            if (!OneEngineerAllowsSkill(player, skill))
-                return false;   // (2026-12-05) one engineer per team
+            // (2026-12-08, owner: remove the class limits for pub and private teams) the one-engineer-per-team F11 check is off.
             // F11 "Class Reset" (.rpg attribute -666): back to Conscript - handled here, the attribute itself is never added
             if (player != null && skill != null && skill.SkillId == ClassResetSkillId)
             {
