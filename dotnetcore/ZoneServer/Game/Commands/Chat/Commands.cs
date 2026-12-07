@@ -1135,8 +1135,10 @@ namespace InfServer.Game.Commands.Chat
 
             IEnumerable<Vehicle> comps = player._arena.Vehicles.Where(v => v != null && v._team != null &&
                 v._team._id == player._team._id && v._type.Type == VehInfo.Types.Computer);
+            // (2026-12-07 test, owner: bots should be like real players) bots are on the player list, so they are not
+            // team vehicles - only real vehicles are listed here.
             IEnumerable<Vehicle> vehicles = player._arena.Vehicles.Where(v => v != null && v._team != null && v._team._id == player._team._id &&
-                v._type.Type == VehInfo.Types.Car);
+                v._type.Type == VehInfo.Types.Car && !(v is InfServer.Bots.Bot));
 
             //Display computers
             player.sendMessage(0, "&~Team Structures:");

@@ -94,6 +94,47 @@ namespace InfServer.Bots
 		private double _recoilAccelX;
 		private double _recoilAccelY;
 		private int _tickRecoilForceUntil;
+		/// <summary>(2026-12-07 test, owner: "firing neo gl at bots ... not impacting it at all") a blast may push the bot
+		/// faster than it can run: the speed cap is lifted to this (it fades with friction), and the bot's own thrust is
+		/// off until <see cref="_tickKnockbackNoThrustUntil"/> so it doesn't run straight back through the shove.</summary>
+		private double _knockbackSpeedCap;
+		private int _tickKnockbackNoThrustUntil;
+		double SpeedCap => Math.Max(_rollTopSpeed, _knockbackSpeedCap);
+		/// <summary>(2026-12-07 test) KnockbackDiag: who this is in the log, and how long to log its velocity after a blast.</summary>
+		public string DiagName;
+		/// <summary>(2026-12-07, owner: "the bots bug out a little when they get repped ... fluid motions it should always be")
+		/// while a blast is carrying the bot (its push + a moment to coast) it is not "stuck" against a wall it was thrown at:
+		/// no stuck count, no wall-escape re-route - it rides the push out and carries on, as a player would.</summary>
+		int _tickKnockbackUntil;
+		public bool InKnockback { get { return _tickKnockbackUntil != 0 && _tickKnockbackUntil - Environment.TickCount > 0; } }
+		/// <summary>(2026-12-07) a wall only bounces the bot back when it hits it hard (a blast throw); walking into it just
+		/// stops (no buzzing back and forth against a wall).</summary>
+		public const double BounceMinSpeed = 450;
+		/// <summary>(2026-12-07, owner: "behave EXACTLY like real players mechanics") a player has keys, not a stick: each axis
+		/// is full thrust or none, and diagonal keys give each axis 1/sqrt(2) (measured: a player's client sends 38/35 for
+		/// forward+strafe, 55 / 50 alone). The AI's analog wish is played as key taps (sigma-delta): over time the same
+		/// thrust, every tick a real key state. No blend lag - a key is down the moment it's pressed.</summary>
+		public static bool PlayerKeys = true;
+		float _keyForwardTarget, _keyStrafeTarget;
+		double _keyForwardAcc, _keyStrafeAcc;
+		const double DiagonalKeyScale = 0.70710678;
+		/// <summary>(2026-12-07, measured) blast kick = recoil x 1.6 for a 10,000-weight body; coasting friction 1.25 % per 10 ms
+		/// (RollFriction 35) where the old formula gave 1.09 %; thrust 0.385 per unit per 10 ms (old 0.375).</summary>
+		/// <summary>(2026-12-07, measured: a kicked player hit a wall at 2,338 and came off at ~2,300) the body's BouncePercent
+		/// (per mille, 900 = 90 %): the speed into a wall comes back out, as a player's does.</summary>
+		double WallBounce => _type != null && _type.BouncePercent > 0 ? Math.Min(1.0, _type.BouncePercent / 1000.0) : 0.0;
+		public const double MeasuredKickScale = 1.6, MeasuredFrictionScale = 1.143, MeasuredThrustScale = 1.027;
+		/// <summary>One axis as a key: -1, 0 or +1 this tick (taps for a part-way wish).</summary>
+		static int KeyTap(float wish, ref double acc)
+		{
+			double w = Math.Abs(wish);
+			if (w < AnalogDeadzone) { acc = 0; return 0; }
+			if (w >= 0.85) { acc = 0; return Math.Sign(wish); }
+			acc += w;
+			if (acc >= 1.0) { acc -= 1.0; return Math.Sign(wish); }
+			return 0;
+		}
+		int _tickDiagUntil;
 
         public bool IsMoving =>
 			_isThrusting || _isStrafingLeft || _isStrafingRight ||
@@ -284,10 +325,11 @@ namespace InfServer.Bots
                 applyBooleanThrust(directionVector, ref accelVector);
 
             //Apply our acceleration (2026-11-26: not while stunned - a stunned bot can't thrust, like a stunned player)
-            if (!StunActive(StunThrustUntil))
+            if (!StunActive(StunThrustUntil) && !(_tickKnockbackNoThrustUntil != 0 && _tickKnockbackNoThrustUntil - Environment.TickCount > 0))
             {
-                _velocity.x += accelVector.x * (delta / 1000.0d);
-                _velocity.y += accelVector.y * (delta / 1000.0d);
+                double ts = PlayerKeys ? MeasuredThrustScale : 1.0;
+                _velocity.x += accelVector.x * ts * (delta / 1000.0d);
+                _velocity.y += accelVector.y * ts * (delta / 1000.0d);
             }
 
             // Sustained explosion recoil (WeaponDuration), if any.
@@ -307,14 +349,21 @@ namespace InfServer.Bots
             }
 
             //Apply friction
-            double frictionMod = 1000 - ((((((double)_rollFriction) * 800) / 256) / 10) * (delta / 10.0d));
+            double frictionMod = 1000 - ((((((double)_rollFriction) * 800) / 256) / 10) * (delta / 10.0d)) * (PlayerKeys ? MeasuredFrictionScale : 1.0);
 
             _velocity.x = ((_velocity.x * frictionMod) / 1000.0d);
             _velocity.y = ((_velocity.y * frictionMod) / 1000.0d);
 
-            //Clamp our resulting velocity
-            if (_velocity.Length >= _rollTopSpeed / 1)
-                _velocity.Normalize(_rollTopSpeed / 1);
+            //Clamp our resulting velocity (a blast's shove may go past the run speed; the extra fades with friction)
+            if (_knockbackSpeedCap > 0)
+                _knockbackSpeedCap = _knockbackSpeedCap * frictionMod / 1000.0d;
+            if (_knockbackSpeedCap < _rollTopSpeed)
+                _knockbackSpeedCap = 0;
+            if (_velocity.Length >= SpeedCap)
+                _velocity.Normalize(SpeedCap);
+            if (_tickDiagUntil != 0 && _tickDiagUntil - Environment.TickCount > 0)
+                KnockbackDiag.Write(string.Format("B {0} vel={1:0},{2:0} |v|={3:0} top={4} cap={5:0} thrustOff={6}", DiagName, _velocity.x, _velocity.y,
+                    _velocity.Length, _rollTopSpeed, _knockbackSpeedCap, _tickKnockbackNoThrustUntil - Environment.TickCount > 0));
             // stunned: stands still, like a stunned player who can't thrust (2026-11-23, owner: "not making them stand
             // still"; it was a 10-20 % crawl)
             // (2026-11-26, owner: "the knock back works perfect for real players, but not on bots ... make it so it works the
@@ -426,7 +475,7 @@ namespace InfServer.Bots
                     {
                         hitX = true;
                         nx = _position.x;
-                        _velocity.x = 0;
+                        _velocity.x = PlayerKeys && Math.Abs(_velocity.x) >= BounceMinSpeed ? -_velocity.x * WallBounce : 0;   // (2026-12-07 measured: a player bounces off at BouncePercent)
                     }
                     if (my != 0 && (BlockedForMe(nx, ny + Math.Sign(my) * ClearanceRaw)
                                     || BlockedForMe(nx - ClearanceRaw * 0.6, ny + Math.Sign(my) * ClearanceRaw)
@@ -437,7 +486,7 @@ namespace InfServer.Bots
                     {
                         hitY = true;
                         ny = _position.y;
-                        _velocity.y = 0;
+                        _velocity.y = PlayerKeys && Math.Abs(_velocity.y) >= BounceMinSpeed ? -_velocity.y * WallBounce : 0;
                     }
                 }
                 // (already inside physics: move freely so it can walk straight back out)
@@ -493,8 +542,8 @@ namespace InfServer.Bots
                 }
 
                 //Clamp our resulting velocity
-                if (_velocity.Length >= _rollTopSpeed / 1)
-                    _velocity.Normalize(_rollTopSpeed / 1);
+                if (_velocity.Length >= SpeedCap)
+                    _velocity.Normalize(SpeedCap);
 
                 //Calculate our new position
                 xPerTick = _velocity.x / 10000.0d;
@@ -550,12 +599,38 @@ namespace InfServer.Bots
             _state.lastUpdate = Environment.TickCount;
         }
 
+        /// <summary>(2026-12-07) an outside pull for this tick (a gravity shot): acceleration in velocity units per second,
+        /// world axes. It isn't the bot's own thrust, so the run-speed cap is lifted to what it adds (friction takes it back).</summary>
+        public void AddPull(double ax, double ay, double deltaMs)
+        {
+            if (deltaMs <= 0 || double.IsNaN(ax) || double.IsNaN(ay))
+                return;
+            double dt = Math.Min(100, deltaMs) / 1000.0;
+            _velocity.x += ax * dt;
+            _velocity.y += ay * dt;
+            _knockbackSpeedCap = Math.Max(_knockbackSpeedCap, _velocity.Length);
+            int until = Environment.TickCount + 600;
+            if (_tickKnockbackUntil == 0 || until - _tickKnockbackUntil > 0)
+                _tickKnockbackUntil = until;
+            if (KnockbackDiag.On)
+                KnockbackDiag.Write(string.Format("B {0} PULL a={1:0},{2:0} vel={3:0},{4:0}", DiagName, ax, ay, _velocity.x, _velocity.y));
+        }
+
+        /// <summary>(2026-12-07 test, *kbtest) turn to this yaw at once.</summary>
+        public void FaceYaw(byte yaw)
+        {
+            _direction = yaw;
+            _state.yaw = yaw;
+        }
+
         public void SetAnalogDrive(float forward, float strafe, float rotate)
         {
             _useAnalogDrive = true;
             float tf = BotDrive.ClampAxis(forward);
             float ts = BotDrive.ClampAxis(strafe);
             float tr = BotDrive.ClampAxis(rotate);
+            _keyForwardTarget = tf;
+            _keyStrafeTarget = ts;
             _smoothForward += (tf - _smoothForward) * AnalogBlendRate;
             _smoothStrafe += (ts - _smoothStrafe) * AnalogBlendRate;
             _smoothRotate += (tr - _smoothRotate) * AnalogBlendRate;
@@ -576,8 +651,48 @@ namespace InfServer.Bots
             stop();
         }
 
+        /// <summary>(2026-12-07) thrust exactly as a player's keys give it: forward / back / strafe at the vehicle's thrust,
+        /// each axis x 1/sqrt(2) when two keys are down.</summary>
+        private void ApplyKeyThrust(Vector2 directionVector, ref Vector2 accelVector, int kf, int ks)
+        {
+            double diag = (kf != 0 && ks != 0) ? DiagonalKeyScale : 1.0;
+            if (kf > 0)
+            {
+                accelVector.x += directionVector.x * _rollThrust * diag;
+                accelVector.y += directionVector.y * _rollThrust * diag;
+                _thrustDirection = _direction;
+                _isThrusting = true;
+            }
+            else if (kf < 0)
+            {
+                accelVector.x += directionVector.x * -_rollThrustBack * diag;
+                accelVector.y += directionVector.y * -_rollThrustBack * diag;
+                _thrustDirection = calculateNewDirection(_direction, 120);
+                _isThrusting = true;
+            }
+            if (ks > 0)
+            {   // right
+                accelVector.x += -directionVector.y * _rollThrustStrafe * diag;
+                accelVector.y += directionVector.x * _rollThrustStrafe * diag;
+                _isThrusting = true;
+            }
+            else if (ks < 0)
+            {   // left
+                accelVector.x += directionVector.y * _rollThrustStrafe * diag;
+                accelVector.y += -directionVector.x * _rollThrustStrafe * diag;
+                _isThrusting = true;
+            }
+        }
+
         private void applyBooleanThrust(Vector2 directionVector, ref Vector2 accelVector)
         {
+            if (PlayerKeys)
+            {
+                ApplyKeyThrust(directionVector, ref accelVector,
+                    _isThrustingForward ? 1 : _isThrustingBackward ? -1 : 0,
+                    _isStrafingRight ? 1 : _isStrafingLeft ? -1 : 0);
+                return;
+            }
             if (_isThrustingForward)
             {
                 accelVector.x += directionVector.x * _rollThrust;
@@ -609,6 +724,13 @@ namespace InfServer.Bots
 
         private void applyAnalogThrust(Vector2 directionVector, ref Vector2 accelVector)
         {
+            if (PlayerKeys)
+            {
+                int kf = KeyTap(_keyForwardTarget, ref _keyForwardAcc);
+                int ks = KeyTap(_keyStrafeTarget, ref _keyStrafeAcc);
+                ApplyKeyThrust(directionVector, ref accelVector, kf, ks);
+                return;
+            }
             if (_analogForward > AnalogDeadzone)
             {
                 accelVector.x += directionVector.x * (_rollThrust * _analogForward);
@@ -694,7 +816,7 @@ namespace InfServer.Bots
 				byte yaw = blastDirectionYaw ?? (byte)_direction;
 				double yawRad = yaw * (Math.PI / 120.0);
 				dx = Math.Sin(yawRad);
-				dy = Math.Cos(yawRad);
+				dy = -Math.Cos(yawRad);   // (2026-12-07) the game's convention (Vector2.createUnitVector): yaw 0 = up = -y
 				len = 1.0;
 			}
 			dx /= len;
@@ -708,8 +830,8 @@ namespace InfServer.Bots
 			{
 				double yawRad = blastDirectionYaw.Value * (Math.PI / 120.0);
 				double wx = Math.Sin(yawRad);
-				double wy = Math.Cos(yawRad);
-				double t = dirPct / 100.0;
+				double wy = -Math.Cos(yawRad);   // (2026-12-07, owner: "knocked around in the wrong direction") was +cos: north/south flipped
+				double t = PlayerKeys ? Math.Min(1.0, wep.explosionRecoilDirectionPercent / 1000.0) : dirPct / 100.0;   // (2026-12-07: per mille - 500 = half shot line, half away from the blast)
 				dx = dx * (1.0 - t) + wx * t;
 				dy = dy * (1.0 - t) + wy * t;
 				len = Math.Sqrt(dx * dx + dy * dy);
@@ -720,13 +842,39 @@ namespace InfServer.Bots
 				}
 			}
 
+			if (PlayerKeys)
+			{
+				ApplyPlayerRecoil(wep, dx, dy, falloff, now);
+				return;
+			}
 			double strength = strengthBase * falloff;
+			if (PlayerKeys)
+			{   // (2026-12-07, measured on a real player's client with *kbtest: a Neo GL grenade, recoil Vehicle 2000, kicked a
+				// standing 10,000-weight player to ~3,200 at once - 1.6 x - and the kicks stack; heavier bodies move less)
+				double weight = _type != null && _type.Weight > 0 ? _type.Weight : 10000;
+				strength *= MeasuredKickScale * 10000.0 / weight;
+			}
+			if (KnockbackDiag.On)
+			{
+				_tickDiagUntil = now + 1500;
+				KnockbackDiag.Write(string.Format("B {0} BLAST {1} (#{2}) dist={3:0} falloff={4:0.00} strength={5:0} veh={6} wpn={7} dur={8}cs ignore={9}cs dirPct={10} vel before={11:0},{12:0} top={13}",
+					DiagName, wep.name, wep.id, dist, falloff, strength, wep.explosionRecoilVehicle, wep.explosionRecoilWeapon, wep.explosionRecoilWeaponDuration,
+					wep.explosionRecoilIgnoreTime, wep.explosionRecoilDirectionPercent, _velocity.x, _velocity.y, _rollTopSpeed));
+			}
+			// (2026-12-07 test) the shove may beat the run speed, and the bot stops running for the push (+150 ms)
+			_knockbackSpeedCap = Math.Max(_knockbackSpeedCap, _velocity.Length + Math.Abs(strength));
+			// (a real player keeps holding his keys while shoved - so does the bot: no thrust pause in PlayerKeys mode)
+			if (!PlayerKeys)
+				_tickKnockbackNoThrustUntil = now + Math.Max(250, (wep.explosionRecoilWeaponDuration > 0 ? wep.explosionRecoilWeaponDuration * 10 : 0) + 150);
 			bool absolute = wep.explosionRecoilWeaponAbsolute || wep.explosionRecoilVehicleAbsolute;
 			int durationMs = wep.explosionRecoilWeaponDuration > 0
 				? wep.explosionRecoilWeaponDuration * 10
 				: 0;
 
+			if (PlayerKeys)
+				durationMs = 0;   // (2026-12-07 measured: the client gives the whole kick at once)
 			// Soften AI drive so thrust doesn't instantly cancel the shove.
+			if (!PlayerKeys)
 			_smoothForward *= 0.25f;
 			_smoothStrafe *= 0.25f;
 			_analogForward *= 0.25f;
@@ -756,8 +904,8 @@ namespace InfServer.Bots
 				_recoilAccelY = 0;
 			}
 
-			if (_velocity.Length >= _rollTopSpeed / 1)
-				_velocity.Normalize(_rollTopSpeed / 1);
+			if (_velocity.Length >= SpeedCap)
+				_velocity.Normalize(SpeedCap);
 			if (double.IsNaN(_velocity.x) || double.IsNaN(_velocity.y))
 			{
 				_velocity.x = 0;
@@ -771,6 +919,75 @@ namespace InfServer.Bots
 				_tickRecoilIgnoreUntil = now + Math.Max(40, ignoreCs * 10);
 			else
 				_tickRecoilIgnoreUntil = now + 40;
+		}
+
+		/// <summary>(2026-12-07) Tunable per kind, from measurements on a real player's client (*kbtest): the instant
+		/// Vehicle kick (measured 1.6 with the Neo GL), the Vehicle kick when Absolute (sets the speed), and the Weapon push
+		/// that runs over WeaponDuration (repulsors, vector bubbles).</summary>
+		public static double KickScaleVehicle = MeasuredKickScale, KickScaleVehicleAbsolute = MeasuredKickScale, KickScaleWeapon = 1.0;
+
+		/// <summary>(2026-12-07) a blast's push exactly as a player's client gives it: the Vehicle value is one instant kick
+		/// (added, or the new speed when Absolute), the Weapon value a steady push spread over WeaponDuration; both scale
+		/// with distance (falloff) and the body's weight (players weigh 10,000); no speed cap - friction brings it down.</summary>
+		void ApplyPlayerRecoil(ItemInfo.Projectile wep, double dx, double dy, double falloff, int now)
+		{
+			double weight = _type != null && _type.Weight > 0 ? _type.Weight : 10000;
+			// (2026-12-07, owner: "the repulsor coil didnt work on bots that are in flightpack") weight does NOT scale the push
+			// (the 1/weight guess made a 95,000 Flight Pack feel a tenth of it); the item's trigger weight decides who it
+			// reaches: positive = only bodies at least that heavy, negative = only bodies up to that weight (repulsors -146,000:
+			// soldiers, packs and boards - not tanks)
+			int tw = wep.triggerWeight;
+			if ((tw > 0 && weight < tw) || (tw < 0 && weight > -tw))
+				return;
+			double wscale = 1.0;
+			double before = _velocity.Length;
+			double kick = 0;
+			if (wep.explosionRecoilVehicle != 0)
+			{
+				kick = wep.explosionRecoilVehicle * falloff * wscale
+					* (wep.explosionRecoilVehicleAbsolute ? KickScaleVehicleAbsolute : KickScaleVehicle);
+				if (wep.explosionRecoilVehicleAbsolute)
+				{
+					_velocity.x = dx * kick;
+					_velocity.y = dy * kick;
+				}
+				else
+				{
+					_velocity.x += dx * kick;
+					_velocity.y += dy * kick;
+				}
+			}
+			double push = 0;
+			int durationMs = Math.Max(10, wep.explosionRecoilWeaponDuration * 10);
+			if (wep.explosionRecoilWeapon != 0)
+			{
+				push = wep.explosionRecoilWeapon * falloff * wscale * KickScaleWeapon;
+				if (wep.explosionRecoilWeaponAbsolute)
+				{   // the push replaces the speed: start from rest along the line
+					_velocity.x = 0;
+					_velocity.y = 0;
+				}
+				_recoilAccelX = dx * push * (1000.0 / durationMs);
+				_recoilAccelY = dy * push * (1000.0 / durationMs);
+				_tickRecoilForceUntil = now + durationMs;
+			}
+			_knockbackSpeedCap = Math.Max(_knockbackSpeedCap, Math.Max(before, _velocity.Length) + Math.Abs(push));
+			_tickKnockbackUntil = now + Math.Max(900, (wep.explosionRecoilWeapon != 0 ? durationMs : 0) + 700);
+			if (double.IsNaN(_velocity.x) || double.IsNaN(_velocity.y))
+			{
+				_velocity.x = 0;
+				_velocity.y = 0;
+			}
+			if (KnockbackDiag.On)
+			{
+				_tickDiagUntil = now + 1500;
+				KnockbackDiag.Write(string.Format("B {0} BLAST {1} (#{2}) falloff={3:0.00} kick={4:0}{5} push={6:0}/{7}ms{8} dir={9:0.00},{10:0.00} weight={11} vel before={12:0} after={13:0}",
+					DiagName, wep.name, wep.id, falloff, kick, wep.explosionRecoilVehicleAbsolute ? "(abs)" : "", push, durationMs,
+					wep.explosionRecoilWeaponAbsolute ? "(abs)" : "", dx, dy, weight, before, _velocity.Length));
+			}
+			writeStateFromPhysics();
+			int ignoreCs = wep.explosionRecoilIgnoreTime;
+			_tickRecoilIgnoreUntil = now + (ignoreCs > 0 ? Math.Max(40, ignoreCs * 10) : 40);
 		}
 
 		/// <summary>
@@ -1237,6 +1454,14 @@ namespace InfServer.Bots
         private void updateStuckDetection(double delta, bool collided)
         {
             int now = Environment.TickCount;
+            if (InKnockback)
+            {   // (2026-12-07) thrown by a blast: not stuck
+                _stuckCollisionCount = 0;
+                _tickStuckCheckStart = now;
+                _stuckCheckPosition = _position;
+                IsStuck = false;
+                return;
+            }
 
             if (_tickStuckCheckStart == 0)
             {

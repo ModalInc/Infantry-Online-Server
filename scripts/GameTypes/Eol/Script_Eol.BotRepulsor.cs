@@ -26,8 +26,27 @@ namespace InfServer.Script.GameType_Eol
         // is not realistic") a bot first has to SEE the shot coming (up to 1.5 s out), then needs a human reaction time before the
         // coil goes off - a quick shot (point-blank rocket, snipe) lands before it can react
         const int RepulsorSeeAheadMs = 1500;
-        const int RepulsorReactMinMs = 450, RepulsorReactMaxMs = 800;
-        const int RepulsorNoticePercent = 55;
+        // (2026-12-07, owner: "its way too quick ... only ... grenades and laws and mortars. but they must be slow reactions.
+        // half the time would miss etc so its realistic") a human's reaction to a lobbed grenade / LAW / mortar: 0.7-1.2 s, and
+        // only every other one is noticed in time - with the flight time, roughly half the shots land before the coil goes off
+        const int RepulsorReactMinMs = 700, RepulsorReactMaxMs = 1200;
+        const int RepulsorNoticePercent = 50;
+
+        /// <summary>(2026-12-07) the weapons a bot pops its coil for: hand grenades, grenade launchers (GL), LAWs, mortars -
+        /// not rockets, RRs, flak or snipes.</summary>
+        bool RepulsorWorthyWeapon(int itemId)
+        {
+            Assets.ItemInfo it = _arena != null && _arena._server != null && _arena._server._assets != null ? _arena._server._assets.getItemByID(itemId) : null;
+            if (it == null || string.IsNullOrEmpty(it.name))
+                return false;
+            string n = it.name;
+            if (n.IndexOf("Flak", StringComparison.OrdinalIgnoreCase) >= 0)
+                return false;
+            return n.StartsWith("Grenade", StringComparison.OrdinalIgnoreCase)
+                || System.Text.RegularExpressions.Regex.IsMatch(n, @"\bGL\b")
+                || System.Text.RegularExpressions.Regex.IsMatch(n, @"\bLAW\b|\bVLAW\b|S-LAW", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+                || n.IndexOf("Mortar", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
         const int RepulsorLookAgainMs = 900;
         readonly Dictionary<Bots.Bot, int> _repulsorReadyAt = new Dictionary<Bots.Bot, int>();
         readonly HashSet<Bots.Bot> _repulsorUsed = new HashSet<Bots.Bot>();
@@ -59,6 +78,8 @@ namespace InfServer.Script.GameType_Eol
         {
             if (_arena == null || now - _tickBotRepulsor < 60)
                 return;
+            if (Arena.RepulsorWorthyItem == null)
+                Arena.RepulsorWorthyItem = RepulsorWorthyWeapon;
             _tickBotRepulsor = now;
             foreach (Bots.Bot b in _arena.ActiveBots)
             {
