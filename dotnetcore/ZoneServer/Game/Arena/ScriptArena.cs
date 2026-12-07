@@ -2697,13 +2697,19 @@ namespace InfServer.Game
         /// </summary>
         public override void handlePlayerMakeItem(Player player, ItemInfo.ItemMaker item, short posX, short posY)
         {
+            // (2026-12-07) every "no" below still answers the client (Logic_Game.ItemMakerRefused), or the kit
+            // stays on "reloading" for good - owner: Steron / Kenalog / Berserker Kit stuck.
             if (TransportOnlyBlocks(player, item != null ? item.id : 0))
+            {
+                Logic_Game.ItemMakerRefused(player, item);
                 return;
+            }
    //What does he expect us to make?
             ItemInfo itminfo = _server._assets.getItemByID(item.itemMakerItemID);
             if (itminfo == null)
             {
                 Log.write(TLog.Warning, "ItemMaker Item {0} corresponds to invalid item.", item);
+                Logic_Game.ItemMakerRefused(player, item);
                 return;
             }
 
@@ -2712,11 +2718,17 @@ namespace InfServer.Game
             int ammoCount;
 
             if (player.Cash < item.cashCost)
+            {
+                Logic_Game.ItemMakerRefused(player, item);
                 return;
+            }
 
             if (item.getAmmoType(out ammoID, out ammoCount))
                 if (ammoID != 0 && !player.inventoryModify(ammoID, -ammoCount))
+                {
+                    Logic_Game.ItemMakerRefused(player, item);
                     return;
+                }
 
             player.Cash -= item.cashCost;
 
@@ -2742,6 +2754,8 @@ namespace InfServer.Game
                 else
                     player.syncInventory();
             }
+            else
+                Logic_Game.ItemMakerRefused(player, item);
         }
         #endregion
 
