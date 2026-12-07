@@ -1238,6 +1238,11 @@ namespace InfServer.Game
                 Log.write(TLog.Normal, "[stun] {0} explosion report {1} (#{2}) at {3},{4}; nearest bot {5}; stun radius {6}", from._alias, usedWep.name, usedWep.id, update.positionX, update.positionY, near, usedWep.antiEffectsRadius);
             }
 
+            if (InfServer.Bots.KnockbackDiag.On)
+                InfServer.Bots.KnockbackDiag.Write(string.Format("X {0} blast {1} (#{2}) at {3},{4} recoil r={5} veh={6} wpn={7} dur={8}cs",
+                    from._alias, usedWep.name, usedWep.id, update.positionX, update.positionY, usedWep.explosionRecoilRadius,
+                    usedWep.explosionRecoilVehicle, usedWep.explosionRecoilWeapon, usedWep.explosionRecoilWeaponDuration));
+
             if (Vehicle.HasAntiEffects(usedWep))
                 StunFromHitReport(from, usedWep, update.positionX, update.positionY);
 
@@ -1645,6 +1650,11 @@ namespace InfServer.Game
 
                 return;
             }
+
+            if (InfServer.Bots.KnockbackDiag.On)   // (2026-12-07 test) the real player's own movement, for the bots to copy
+                InfServer.Bots.KnockbackDiag.Write(string.Format("P {0} t={1} pos={2},{3} vel={4},{5} dir={6} yaw={7} item={8} veh={9}",
+                    from._alias, update.fullTickCount, update.positionX, update.positionY, update.velocityX, update.velocityY,
+                    update.direction, update.yaw, update.itemID, from.ActiveVehicle?._type?.Id ?? 0));
 
             //Route it to all players!
             from._state.updateNumber++;

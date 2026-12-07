@@ -246,6 +246,19 @@ namespace InfServer.Protocol
 
 			RouteBotAsPlayerToAudience(update, audience, updateTick);
 
+			// (2026-12-07 test) the bot's pose as clients get it, in the same format as a player's (KnockbackDiag), when a
+			// player is within 700 px - to compare a bot's movement with a real player's
+			if (InfServer.Bots.KnockbackDiag.On && audience != null)
+				foreach (Player near in audience)
+					if (near != null && !near.IsSpectator && near._state != null
+						&& Math.Abs(near._state.positionX - update._state.positionX) < 700 && Math.Abs(near._state.positionY - update._state.positionY) < 700)
+					{
+						InfServer.Bots.KnockbackDiag.Write(string.Format("Q {0}#{1} t={2} pos={3},{4} vel={5},{6} dir={7} yaw={8} item={9} veh={10}",
+							update._alias, update._id, Environment.TickCount / 10, update._state.positionX, update._state.positionY,
+							update._state.velocityX, update._state.velocityY, (ushort)update._state.direction, update._state.yaw, update._itemUseID, update._type.Id));
+						break;
+					}
+
 			update._lastPlayerRoutePosX = update._state.positionX;
 			update._lastPlayerRoutePosY = update._state.positionY;
 			update._hasPlayerRoutePos = true;

@@ -13,6 +13,10 @@ namespace InfServer.Game
     /// </summary>
     public abstract partial class Arena
     {
+        /// <summary>(2026-12-07) Script hook: is a shot fired with this item (id as used) one a bot's repulsor field reacts to?
+        /// Null = every explosive shot.</summary>
+        public static Func<int, bool> RepulsorWorthyItem;
+
         sealed class TrackedShot
         {
             public Team Team;
@@ -23,6 +27,102 @@ namespace InfServer.Game
             public double Reach;    // body this close to the shot's line is hit (blast + body)
             public bool FromPlayer; // (2026-12-01) fired by a player (bot shots at bots are settled the moment they're fired)
             public bool Explosive;  // (2026-12-01) a grenade / rocket / RR - something a repulsor field is worth popping for
+            // (2026-12-07) a gravity shot (Graviton Gun / Pistol: vehicleGravity) pulls bodies near it towards it in flight
+            public int Gravity, GravRadius, DamageMode, TriggerWeight, Proximity;
+            public double Friction;  // per-tick speed loss of the shot (horizontalFriction)
+        }
+
+        /// <summary>(2026-12-07) a shot's per-tick speed loss from its horizontalFriction (per-mille-of-a-thousand guess:
+        /// 10000 = 1 % a tick; tuned against a real client).</summary>
+        public static double GravityShotFrictionScale = 1.0 / 1000000.0;
+        static double GravityShotFriction(ItemInfo.Projectile p)
+        {
+            double f = p.horizontalFriction * GravityShotFrictionScale;
+            return f > 0 && f < 0.5 ? f : 0;
+        }
+
+        /// <summary>(2026-12-07, measured / tuned) gravity-shot pull: velocity units per second per point of vehicleGravity.</summary>
+        public static double GravityPullScale = 15.0, GravityPullBase = 5500.0;   // (measured: Gun 200 ~8,000/s, Pistol 100 ~7,000/s)
+
+        /// <summary>
+        /// (2026-12-07, owner: "make sure the graviton gun and pistol also effect the bots ... they do a pull towards the
+        /// projectile ... for real people") the pull of every enemy gravity shot in flight near this bot, as an acceleration
+        /// (velocity units per second, world axes). A player's client does this to its own player while the shot passes;
+        /// the bot gets the same here. Follows the shot's team rule and trigger weight.
+        /// </summary>
+        readonly List<TrackedShot> _gravityShots = new List<TrackedShot>();
+
+        /// <summary>(2026-12-07) is map point (x, y) inside a solid (blocked) tile?</summary>
+        bool ShotInWall(double x, double y)
+        {
+            if (_tiles == null || _levelWidth <= 0)
+                return false;
+            int tx = (int)(x / 16), ty = (int)(y / 16);
+            if (tx < 0 || ty < 0 || tx >= _levelWidth)
+                return true;
+            int i = ty * _levelWidth + tx;
+            if (i < 0 || i >= _tiles.Length)
+                return true;
+            LvlInfo.Tile t = _tiles[i];
+            if (!t.Blocked)
+                return false;
+            // only a real wall stops a shot (as for blasts): low rims it flies over and overhead physics don't count
+            LvlInfo level = _server?._assets?.Level;
+            if (level == null || level.PhysicsHigh == null || level.PhysicsLow == null
+                || t.Physics >= level.PhysicsHigh.Length || t.Physics >= level.PhysicsLow.Length)
+                return false;
+            return level.PhysicsLow[t.Physics] <= 0 && level.PhysicsHigh[t.Physics] >= Vehicle.BlastWallMinHeight;
+        }
+
+        public bool GravityPullOn(Bot bot, int now, out double ax, out double ay)
+        {
+            ax = ay = 0;
+            if (bot?._state == null || _gravityShots.Count == 0)
+                return false;
+            double bx = bot._state.positionX, by = bot._state.positionY / 0.7;
+            double body = bot._type != null ? Math.Max(8, (int)bot._type.TriggerRadius) : 16;
+            int weight = bot._type != null ? bot._type.Weight : 10000;
+            bool any = false;
+            lock (_gravityShots)
+            {
+                foreach (TrackedShot s in _gravityShots)
+                {
+                    if (s.Gravity == 0 || !s.FromPlayer || now - s.Until > 0 || ReferenceEquals(s.Owner, bot))
+                        continue;
+                    bool same = s.Team != null && s.Team == bot._team;
+                    if (!Bot.BlastTeamRuleReaches(s.DamageMode, same))
+                        continue;
+                    if ((s.TriggerWeight > 0 && weight < s.TriggerWeight) || (s.TriggerWeight < 0 && weight > -s.TriggerWeight))
+                        continue;
+                    double t = (now - s.Born) / 10.0;   // ticks in flight
+                    double travel;                        // distance covered (speed falls by Friction each tick)
+                    if (s.Friction > 0 && s.Friction < 1)
+                        travel = (1 - Math.Pow(1 - s.Friction, t)) / s.Friction;
+                    else
+                        travel = t;
+                    double sx = s.X + s.Vx * travel, sy = s.Y + s.Vy * travel;
+                    if (ShotInWall(sx, sy * 0.7))
+                    {   // it hit a wall and burst there - no pull through walls
+                        s.Until = now;
+                        continue;
+                    }
+                    double dx = sx - bx, dy = sy - by, d = Math.Sqrt(dx * dx + dy * dy);
+                    if (s.TriggerWeight != 0 && d <= s.Proximity + body)
+                    {   // a shot that triggers on bodies (Graviton Gun) bursts on reaching one: its pull ends (measured);
+                        // one that doesn't (Graviton Pistol) flies on past, still pulling (measured)
+                        s.Until = now;
+                        continue;
+                    }
+                    if (d > s.GravRadius + body)
+                        continue;
+                    // (measured on a player's client: Gun 200 ~8,000/s, Pistol 100 ~7,000/s - not in proportion)
+                    double a = GravityPullBase + s.Gravity * GravityPullScale;
+                    ax += dx / d * a;
+                    ay += dy / d * a;
+                    any = true;
+                }
+            }
+            return any;
         }
 
         /// <summary>(2026-12-01) Track shots in flight even when bot dodging is off (the gametype's repulsor reflex needs them).</summary>
@@ -79,8 +179,17 @@ namespace InfServer.Game
                 }
             }
 
+            // (2026-12-07, owner: repulsor coil only "on things like grenades and laws and mortars") the gametype decides
+            // which fired items a repulsor is worth popping for (by the item the shooter used, e.g. the GL, not its grenade)
+            Func<int, bool> worthy = RepulsorWorthyItem;
+            if (explosive && worthy != null)
+            {
+                try { explosive = worthy(itemId); } catch { }
+            }
+
             double r = yaw * 1.5 * Math.PI / 180.0;
             double v = Math.Max(1.0, p.muzzleVelocity / 1000.0);
+            int grav = p.vehicleGravity;
             int now = Environment.TickCount;
             TrackedShot s = new TrackedShot
             {
@@ -95,7 +204,36 @@ namespace InfServer.Game
                 Reach = reach + (multi ? 12.0 : 0.0),
                 FromPlayer = owner is Player,
                 Explosive = explosive,
+                Gravity = grav,
+                // (measured: the pull reaches about twice the shot's event radius - a Pistol shot passing ~60 px off pulled)
+                GravRadius = Math.Max(16, 2 * (p.damageEventRadius > 0 ? p.damageEventRadius : Helpers.getMaxBlastRadius(p))),
+                DamageMode = p.damageMode,
+                TriggerWeight = p.triggerWeight,
+                Proximity = Math.Max(4, (int)p.proximityRadius),
+                Friction = GravityShotFriction(p),
             };
+            if (grav != 0)
+            {   // a gravity shot pulls for its whole flight; kept in its own list (the shared one turns over in a second or
+                // two with every bot's shots - graviton shots were dropped before they got anywhere: "sometimes doesnt do
+                // anything"); it carries the shooter's own speed (inheritedSpeed, per mille) and doesn't slow in flight
+                s.Until = now + Math.Max(150, Math.Abs(p.aliveTime) * 10);
+                s.Friction = 0;
+                Player shooter = owner as Player;
+                if (shooter?._state != null && p.inheritedSpeed != 0)
+                {
+                    double inh = p.inheritedSpeed / 1000.0;
+                    s.Vx += shooter._state.velocityX / 1000.0 * inh;
+                    s.Vy += shooter._state.velocityY / 1000.0 * inh;
+                }
+                lock (_gravityShots)
+                {
+                    _gravityShots.RemoveAll(g => now - g.Until > 0);
+                    if (_gravityShots.Count >= 64)
+                        _gravityShots.RemoveAt(0);
+                    _gravityShots.Add(s);
+                }
+                return;
+            }
 
             lock (_trackedShots)
             {

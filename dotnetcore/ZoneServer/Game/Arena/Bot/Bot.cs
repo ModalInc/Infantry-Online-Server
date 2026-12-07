@@ -331,6 +331,12 @@ namespace InfServer.Bots
                 return;
             }
             _insidePhysicsTries = 0;
+            if (_movement != null && _movement.InKnockback)
+            {   // (2026-12-07) thrown by a blast: the stuck watch starts again after it
+                _stuckStrikes = 0;
+                _stuckWatchTick = 0;
+                return;
+            }
             if (_stuckWatchTick != 0 && now - _stuckWatchTick < 1200)
                 return;
 
@@ -1239,6 +1245,13 @@ namespace InfServer.Bots
         /// stunned, it already fired something this instant, or the item is inside its own shot gap. Afterwards every gun waits
         /// the item's own pause (<paramref name="pauseMs"/>, its fireDelayOther). Clients see the item used like a player's.
         /// </summary>
+        /// <summary>(2026-12-07 test, *kbtest) face <paramref name="yaw"/> now (movement + pose).</summary>
+        public void FaceYawNow(byte yaw)
+        {
+            _movement?.FaceYaw(yaw);
+            if (_state != null) _state.yaw = yaw;
+        }
+
         public bool FireReflexItem(int itemId, int pauseMs)
         {
             if (itemId <= 0 || IsFireStunned || _itemUseID != 0)
@@ -1830,6 +1843,13 @@ namespace InfServer.Bots
                 // not only to the velocity sent to clients
                 _movement.StunThrustUntil = _tickAntiThrust;
                 _movement.StunRotateUntil = _tickAntiRotate;
+                // (2026-12-07) enemy gravity shots (Graviton Gun / Pistol) flying close pull the bot towards them
+                double gax, gay;
+                if (_arena != null && RideOn == null && _seatVehicle == null && _arena.GravityPullOn(this, tickCount, out gax, out gay))
+                {
+                    _movement.DiagName = _alias + "#" + _id;
+                    _movement.AddPull(gax, gay, delta);
+                }
                 _movement.updateState(delta);
                 if (_tickAntiRotate != 0 && tickCount - _tickAntiRotate < 0)
                     _state.yaw = yawBefore;
@@ -1991,6 +2011,8 @@ namespace InfServer.Bots
         {
             if (MovementMode != BotMovementMode.Api || BigVehicle || RideOn != null || _seatVehicle != null)
                 return;
+            if (_movement != null && _movement.InKnockback)
+                return;   // (2026-12-07) thrown by a blast - no escape re-route
 
             if (_tickWallEscapeUntil > tickCount)
                 return;
@@ -2039,8 +2061,25 @@ namespace InfServer.Bots
                 return;
             if (BlastBlockedByWall(dmgX, dmgY))
                 return;   // (2026-11-23) no knockback through a wall either
+            // (2026-12-07, owner: "team mates should not be impacting by repulsor coil") the push follows the weapon's own team
+            // rule, as a player's client does: damage mode 2 = enemies only (every repulsor), 3 / 4 = own team only
+            if (attacker != null && attacker._team != null && !BlastTeamRuleReaches(wep.damageMode, attacker._team == _team))
+                return;
 
+            // (2026-12-07) the push follows the round's flight: shooter -> blast point (the shooter's facing at report time
+            // had often turned since it fired); facing only when the blast is on top of the shooter
             byte? blastYaw = attacker?._state != null ? attacker._state.yaw : (byte?)null;
+            if (attacker?._state != null)
+            {
+                double fx = dmgX - attacker._state.positionX, fy = dmgY - attacker._state.positionY;
+                if (fx * fx + fy * fy > 16 * 16)
+                {
+                    double deg = Math.Atan2(fx, -fy) * 180.0 / Math.PI;
+                    if (deg < 0) deg += 360.0;
+                    blastYaw = (byte)((int)Math.Round(deg / 1.5) % 240);
+                }
+            }
+            _movement.DiagName = _alias + "#" + _id;
             _movement.ApplyExplosionRecoil(dmgX, dmgY, wep, blastYaw);
 
             // Let knockback coast on the wire before combat drive re-commits.
@@ -2048,6 +2087,18 @@ namespace InfServer.Bots
             _combatDriveCommitF = 0f;
             _combatDriveCommitS = 0f;
             _tickLastUpdate = 0;
+        }
+
+        /// <summary>(2026-12-07) Does a blast with this damage mode reach a body on the shooter's own team (or not)?</summary>
+        public static bool BlastTeamRuleReaches(int damageMode, bool sameTeam)
+        {
+            switch (damageMode)
+            {
+                case 2: return !sameTeam;
+                case 3:
+                case 4: return sameTeam;
+                default: return true;
+            }
         }
 
         /// <summary>
