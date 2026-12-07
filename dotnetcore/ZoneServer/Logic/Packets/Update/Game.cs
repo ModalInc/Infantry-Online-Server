@@ -342,6 +342,20 @@ namespace InfServer.Logic
         }
 
         /// <summary>
+        /// A kit (item maker) reloads only when the server answers. When the server says no, it still answers and
+        /// re-sends the inventory, so the kit is ready again and the ammo count is right (2026-12-07).
+        /// </summary>
+        static public void ItemMakerRefused(Player player, ItemInfo item)
+        {
+            if (player == null || player._client == null || item == null || item.itemType != ItemInfo.ItemType.ItemMaker)
+                return;
+            SC_ItemReload rld = new SC_ItemReload();
+            rld.itemID = (short)item.id;
+            player._client.sendReliable(rld);
+            player.syncInventory();
+        }
+
+        /// <summary>
         /// Handles a use item request from the client
         /// </summary>
         static public void Handle_CS_PlayerUseItem(CS_PlayerUseItem pkt, Player player)
@@ -363,20 +377,33 @@ namespace InfServer.Logic
             if (player.IsSpectator)
             {
                 Log.write(TLog.Warning, "Handle_CS_PlayerUseItem(): Player {0} attempted to use item from spec '{1}'.", player, item.name);
+                ItemMakerRefused(player, item);
                 return;
             }
 
             //Check the player isn't lying about his coordinates
             if (!Helpers.isInRange(200, player._state.positionX, player._state.positionY, pkt.posX, pkt.posY))
             {
-                Log.write(TLog.Warning, "Handle_CS_PlayerUseItem(): Player {0} coordinate mismatch on item '{1}'.", player, item.name);
-                return;
+                // (2026-12-07, owner: Steron / Kenalog / Berserker Kit stuck on reloading) a kit used while moving fast
+                // (Steron, Kenalog) or lagging was dropped here with no answer, and the client waits for one forever.
+                // A kit makes its item where the server has the player, so it goes ahead at that position.
+                if (item.itemType == ItemInfo.ItemType.ItemMaker)
+                {
+                    pkt.posX = player._state.positionX;
+                    pkt.posY = player._state.positionY;
+                }
+                else
+                {
+                    Log.write(TLog.Warning, "Handle_CS_PlayerUseItem(): Player {0} coordinate mismatch on item '{1}'.", player, item.name);
+                    return;
+                }
             }
 
             //Are we able to use it?
             if (!Logic_Assets.SkillCheck(player, item.skillLogic))
             {
                 Log.write(TLog.Security, "Handle_CS_PlayerUseItem(): Player {0} failed skill check to use item '{1}'.", player, item.name);
+                ItemMakerRefused(player, item);
                 return;
             }
 
