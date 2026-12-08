@@ -238,6 +238,39 @@ namespace InfServer.Script.GameType_Eol
         /// <summary>The class the squad needs next: the first core role nobody has, else an extra fighter.</summary>
         int NextSquadClass(List<RoamingAttacker> members, Team team = null)
         {
+            return UniqueBotClass(members, NextSquadClassRaw(members, team));
+        }
+
+        /// <summary>(2026-12-08, owner: "you can only have 1 max Engy BOT ... the team just cant have 2 engy bots. i.e chief
+        /// engy and combat engy. please also bring back 1 class max per team for public and private. i.e 1 heavy, 1 mpac and
+        /// so on. BUT a real player is not apart of those limits") a squad's bots hold one of each class - Chief and Combat
+        /// Engineer count as one class. Only bots count: real players take any class and don't block a bot's.</summary>
+        static int BotClassGroup(int id)
+        {
+            return id == ClsChiefEngineer ? ClsEngineer : id;
+        }
+
+        bool SquadBotHasClass(List<RoamingAttacker> members, int id)
+        {
+            int g = BotClassGroup(id);
+            return members.Exists(m => m != null && !m.IsDead && !m.bCondemned && m._type != null && BotClassGroup(m._type.Id) == g);
+        }
+
+        /// <summary>The class itself if no bot on the squad has it yet, else a random fighting class it doesn't have
+        /// (0 = none left, no bot is added).</summary>
+        int UniqueBotClass(List<RoamingAttacker> members, int cls)
+        {
+            if (cls == 0 || !SquadBotHasClass(members, cls))
+                return cls;
+            List<int> fresh = new List<int>();
+            foreach (int c in SquadRandomClasses)
+                if (!SquadBotHasClass(members, c))
+                    fresh.Add(c);
+            return fresh.Count > 0 ? fresh[_arena._rand.Next(fresh.Count)] : 0;
+        }
+
+        int NextSquadClassRaw(List<RoamingAttacker> members, Team team)
+        {
             // (2026-11-29, owner: "they can swap any class") the classes the players picked come first, the core roles too
             int picked = NextChosenClass(team, members);
             if (picked != 0)
@@ -254,7 +287,7 @@ namespace InfServer.Script.GameType_Eol
             foreach (int c in SquadRandomClasses)
                 if (!members.Exists(m => m._type != null && m._type.Id == c))
                     fresh.Add(c);
-            return fresh.Count > 0 ? fresh[_arena._rand.Next(fresh.Count)] : SquadRandomClasses[_arena._rand.Next(SquadRandomClasses.Length)];
+            return fresh.Count > 0 ? fresh[_arena._rand.Next(fresh.Count)] : 0;   // (2026-12-08: no class twice, ever)
         }
 
         /// <summary>
@@ -479,6 +512,8 @@ namespace InfServer.Script.GameType_Eol
                 cls = NextSquadClass(members, team);   // commander, medic, engineer, then the picked classes, then extras
                 pickedClass = cls != 0 && cls == NextChosenClass(team, members);
             }
+            if (cls == 0)
+                return false;   // (2026-12-08) every class is already on the squad - no duplicate bot
 
             // (2026-11-16) in the dropship, then through the portal (Script_Eol.Deploy.cs); fallback: the field
             if (DropshipBusy && !TeamHasAnyLiveHq(team))
