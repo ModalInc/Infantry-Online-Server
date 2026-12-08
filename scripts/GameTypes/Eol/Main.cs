@@ -8418,6 +8418,9 @@ namespace InfServer.Script.GameType_Eol
         [Scripts.Event("Player.Repair")]
         public bool playerRepair(InfServer.Game.Player player, ItemInfo.RepairItem item, UInt16 targetVehicle, short posX, short posY)
         {
+            // (2026-12-08) vehicles: one repair per team every 15 s, by one engineer per team (Script_Eol.VehicleRepair.cs)
+            if (!VehicleRepairAllowed(player, item, targetVehicle, posX, posY))
+                return false;
             int healamount = 0;
             //Let's try to credit him for the heal
             if (item.repairType == 0 || item.repairType == 2)

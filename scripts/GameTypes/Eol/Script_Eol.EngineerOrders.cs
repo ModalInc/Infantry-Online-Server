@@ -60,9 +60,15 @@ namespace InfServer.Script.GameType_Eol
         {
             _buildJobs.Remove(b);
             if (job.Player != null)
-                _repairNext[job.Player] = now + RepairOrderCooldownMs;
+                _repairNext[job.Player] = now + RepairCooldownFor(job.Target);
             if (job.Target != null)
-                _repairVehNext[job.Target] = now + RepairOrderCooldownMs;
+                _repairVehNext[job.Target] = now + RepairCooldownFor(job.Target);
+        }
+
+        /// <summary>(2026-12-08, owner: Harrier / APC / PDB repairs 15 s apart) vehicles wait 15 s, turrets keep 7 s.</summary>
+        static int RepairCooldownFor(Vehicle target)
+        {
+            return target != null && !(target is Computer) ? VehicleRepairGapMs : RepairOrderCooldownMs;
         }
 
         static bool IsRepairOrder(string t)
@@ -156,6 +162,14 @@ namespace InfServer.Script.GameType_Eol
                 foreach (Vehicle v in gone)
                     _repairVehNext.Remove(v);
             }
+            // (2026-12-08, owner: only ONE engy on a team repairs vehicles) one squad vehicle repair per team at a time
+            if (!(target is Computer))
+                foreach (BuildJob j in _buildJobs.Values)
+                    if (j.Repair && j.Team == player._team && j.Target != null && !(j.Target is Computer))
+                    {
+                        player.sendMessage(-1, String.Format("Squad: the engineer is busy repairing a {0} - one vehicle at a time.", VehicleTitle(j.Target)));
+                        return;
+                    }
             Bot eng = null;
             foreach (RoamingAttacker b in EliteSquadMembers(player._team))
                 if (IsChiefEngineerBot(b) && !b.IsDead && !b.bCondemned && !_buildJobs.ContainsKey(b))
@@ -170,8 +184,8 @@ namespace InfServer.Script.GameType_Eol
             }
             _buildJobs[eng] = new BuildJob { Player = player, Team = player._team, Kind = -1, X = target._state.positionX, Y = target._state.positionY,
                 Started = now, Target = target, Repair = true };
-            _repairNext[player] = now + RepairOrderCooldownMs;
-            _repairVehNext[target] = now + RepairOrderCooldownMs;
+            _repairNext[player] = now + RepairCooldownFor(target);
+            _repairVehNext[target] = now + RepairCooldownFor(target);
             player.sendMessage(0, String.Format("&Squad: {0} is coming to repair your {1}{2}.", InfServer.Game.Modules.BotNameModule.GetDisplayName(eng),
                 VehicleTitle(target), inOwn ? " - hold still" : ""));
             SquadSay(eng, Pick3("on my way to fix it", "coming, hold still", "repairs coming"));
@@ -241,6 +255,13 @@ namespace InfServer.Script.GameType_Eol
                     c._sendUpdate = true;
                     Helpers.Update_RouteComputerHealth(c);   // (everyone near sees the bar go up)
                 }
+            }
+            if (!(t is Computer))
+            {   // (2026-12-08, owner: vehicle repairs 15 s apart) a vehicle gets one repair per job, the next one 15 s later
+                EndRepairJob(b, job, now);
+                p.sendMessage(0, String.Format("&Squad: your {0} got a repair - the next one in 15 s.", VehicleTitle(t)));
+                SquadSay(b, Pick3("patched up", "that'll hold", "fixed what I could"));
+                return false;
             }
             return true;
         }
