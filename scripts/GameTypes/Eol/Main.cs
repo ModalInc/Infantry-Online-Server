@@ -8327,7 +8327,8 @@ namespace InfServer.Script.GameType_Eol
                     PublishCombatCall(bot._team, bot, player, null, now, onlyIfNoCall: true);   // (2026-11-26) no take-over
                 }
             }
-            return true;
+            // (2026-12-08) a shell bursting on an Artillery Shield's roof barely scratches it (Script_Eol.ArtilleryShield.cs)
+            return ArtilleryShieldExplosion(player, weapon, posX, posY, posZ);
         }
 
         /// <summary>
