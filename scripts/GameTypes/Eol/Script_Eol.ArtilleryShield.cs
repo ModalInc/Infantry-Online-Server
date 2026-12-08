@@ -28,16 +28,6 @@ namespace InfServer.Script.GameType_Eol
         /// a burst up on the roof (height RoofBlastZ+) does RoofDamagePercent. The cages themselves never take damage.</summary>
         bool ArtilleryShieldExplosion(InfServer.Game.Player player, ItemInfo.Projectile weapon, short x, short y, short z)
         {
-            // (2026-12-08, diagnostics while testing: "its still damaging things under it") every blast near a shield, with its height
-            if (weapon != null && _arena != null)
-                foreach (Vehicle sv in _shieldCages.Keys)
-                    if (sv != null && !sv.IsDead)
-                    {
-                        int ddx = x - sv._state.positionX, ddy = y - sv._state.positionY;
-                        if (ddx * ddx + ddy * ddy <= 300 * 300)
-                            Log.write(TLog.Normal, "[shield] {0} #{1} burst at {2},{3} height {4} - {5:0} px from shield {6} (by {7})",
-                                weapon.name, weapon.id, x, y, z, Math.Sqrt(ddx * ddx + ddy * ddy), sv._id, player != null ? player._alias : "?");
-                    }
             if (player == null || weapon == null || _arena == null || _shieldCages.Count == 0)
                 return true;
             int radius = Helpers.getMaxBlastRadius(weapon);
