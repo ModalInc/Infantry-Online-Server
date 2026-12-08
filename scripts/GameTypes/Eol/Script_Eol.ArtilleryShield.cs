@@ -58,6 +58,10 @@ namespace InfServer.Script.GameType_Eol
                     continue;   // (the cages never take damage - the core holds the shield's health)
                 if (!IsArtilleryShield(v))
                 {
+                    // (2026-12-08, owner test: shells burst ON the roof at height ~170, but the blast radius is measured flat and
+                    // still hurt everything under it) a burst up on the roof doesn't reach anything sheltered under a shield
+                    if (roof && UnderShieldRoof(v))
+                        continue;
                     v.applyExplosion(player, x, y, weapon);
                     continue;
                 }
@@ -173,6 +177,26 @@ namespace InfServer.Script.GameType_Eol
                 foreach (Vehicle s in gone)
                     OnArtilleryShieldDeath(s);
         }
+
+        /// <summary>Is this vehicle (a bot, a player's vehicle, a turret) under a shield's roof - inside one of its cages, below
+        /// the roof (height under 90)?</summary>
+        bool UnderShieldRoof(Vehicle v)
+        {
+            if (v == null || v._state == null || v._state.positionZ >= 90)
+                return false;
+            foreach (List<Vehicle> cages in _shieldCages.Values)
+                foreach (Vehicle c in cages)
+                {
+                    if (c == null || c.bCondemned || c._state == null)
+                        continue;
+                    int dx = v._state.positionX - c._state.positionX, dy = v._state.positionY - c._state.positionY;
+                    if (dx * dx + dy * dy <= ShieldCageRoofRadius * ShieldCageRoofRadius)
+                        return true;
+                }
+            return false;
+        }
+
+        const int ShieldCageRoofRadius = 60;   // (each cage's roof piece is radius 55)
 
         static bool IsShieldCage(Vehicle v)
         {
