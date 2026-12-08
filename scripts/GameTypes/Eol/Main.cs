@@ -2098,6 +2098,12 @@ namespace InfServer.Script.GameType_Eol
             int playing = _arena.PlayerCount;
             int botPop = EolBotPopulationForCaps(playing);
 
+            // (2026-12-08, owner: "Cannot unspec: Heavy Weapons is at capacity limit ... i thought we fixed the team no limit?
+            // please fix this so it does not happen") the server's optional class-limits module (server.xml modules/classlimits
+            // + class_limits.json on the host) is never used in Eol: no class caps on unspec or F11.
+            if (_arena.ClassesModule != null)
+                _arena.ClassesModule = null;
+
             if (PollEmptyArena(now))
                 return true;
 
@@ -8418,6 +8424,9 @@ namespace InfServer.Script.GameType_Eol
         [Scripts.Event("Player.Repair")]
         public bool playerRepair(InfServer.Game.Player player, ItemInfo.RepairItem item, UInt16 targetVehicle, short posX, short posY)
         {
+            // (2026-12-08) vehicles: one repair per team every 15 s, by one engineer per team (Script_Eol.VehicleRepair.cs)
+            if (!VehicleRepairAllowed(player, item, targetVehicle, posX, posY))
+                return false;
             int healamount = 0;
             //Let's try to credit him for the heal
             if (item.repairType == 0 || item.repairType == 2)
