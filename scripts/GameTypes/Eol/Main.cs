@@ -2103,6 +2103,7 @@ namespace InfServer.Script.GameType_Eol
             // + class_limits.json on the host) is never used in Eol: no class caps on unspec or F11.
             if (_arena.ClassesModule != null)
                 _arena.ClassesModule = null;
+            PollArtilleryShields();   // (2026-12-08) dress new Artillery Shields with their four cages
 
             if (PollEmptyArena(now))
                 return true;
@@ -7586,6 +7587,7 @@ namespace InfServer.Script.GameType_Eol
         [Scripts.Event("Vehicle.Creation")]
         public bool vehicleCreation(Vehicle created, Team team, InfServer.Game.Player creator)
         {
+            OnArtilleryShieldCreated(created);   // (2026-12-08) its four cages come on the next poll
             if (_eolBorderWallTeam != null && team == _eolBorderWallTeam
                 && (created._type.Id == EolBorderWallVehicleHorizontal || created._type.Id == EolBorderWallVehicleVertical))
             {
@@ -7626,6 +7628,7 @@ namespace InfServer.Script.GameType_Eol
         [Scripts.Event("Vehicle.Death")]
         public bool vehicleDeath(Vehicle dead, InfServer.Game.Player killer)
         {
+            OnArtilleryShieldDeath(dead);   // (2026-12-08) the shield's cages go with it
             if (OnSwarmNestDeath(dead, killer))
                 return true;   // the Alien Swarm's nest (Script_Eol.AlienSwarm.cs)
             try { OnSquadHqDestroyed(dead); }   // (2026-12-04) the squad stops respawning at the dead HQ's spot
