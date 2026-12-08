@@ -150,7 +150,7 @@ namespace InfServer.Script.GameType_Eol
                         at.positionX = (short)(s._state.positionX + ShieldCageOffsets[i, 0]);
                         at.positionY = (short)(s._state.positionY + ShieldCageOffsets[i, 1]);
                         at.positionZ = s._state.positionZ;
-                        at.yaw = s._state.yaw;
+                        at.yaw = 0;   // (2026-12-08, owner: "the placement does not rotate, its always fixed north to south facing")
                         Vehicle c = _arena.newVehicle(cageInfo, s._team, null, at);
                         if (c != null)
                         {
