@@ -12,14 +12,14 @@ namespace InfServer.Script.GameType_Eol
     /// hit it where its legs are on the floor next to it, not on top of it") the Artillery Shield (veh 844, an engineer kit
     /// like the walls) is a mesh roof: its weapon physics (28 = height 90-496 in the .lvl) stops enemy shells coming down.
     /// The server damages computers by flat map distance only, so a shell bursting ON the roof counted as a direct hit.
-    /// Now a blast at height RoofBlastZ or more does only RoofDamagePercent of its damage to a shield; blasts at ground level
+    /// Now a blast at height RoofBlastZ or more does only RoofDamagePercent (20 %) of its damage to a shield; blasts at ground level
     /// (next to the legs) do full damage. Everything else in the blast is damaged exactly as the engine does.
     /// </summary>
     public partial class Script_Eol
     {
         const int VehArtilleryShield = 844;
         const int RoofBlastZ = 80;          // the roof band starts at 90; anything this high burst up on the mesh
-        const int RoofDamagePercent = 10;
+        const int RoofDamagePercent = 20;    // (owner: "near the leg takes i.e 100 damage. on the roof should take only 20")
 
         /// <summary>Player.Explosion: true = let the engine damage vehicles as usual; false = done here (a roof blast near a shield).</summary>
         bool ArtilleryShieldExplosion(InfServer.Game.Player player, ItemInfo.Projectile weapon, short x, short y, short z)
