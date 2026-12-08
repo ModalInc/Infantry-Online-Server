@@ -34,7 +34,9 @@ namespace InfServer.Logic
             }
 
             // check for excessive joins to zone from same IP
-            if (pkt.bCreateAlias != true && server._connections.ContainsKey(client._ipe.Address))
+            // (2026-12-08, Eol owner testing locally: "SAYS THROTTLER REMOVED pls fix ... so i can join in") never for this PC
+            // itself (127.0.0.1 / ::1) - a local test client that drops while the zone starts would be locked out for 10 s.
+            if (pkt.bCreateAlias != true && !System.Net.IPAddress.IsLoopback(client._ipe.Address) && server._connections.ContainsKey(client._ipe.Address))
             {
                 Helpers.Login_Response(client, SC_Login.Login_Result.Failed, "Please wait 10 seconds before logging in again.");
                 Log.write(TLog.Warning, "Possible throttler removed: {0}", client._ipe.ToString());

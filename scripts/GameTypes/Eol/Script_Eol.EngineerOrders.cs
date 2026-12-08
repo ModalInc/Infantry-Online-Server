@@ -21,9 +21,12 @@ namespace InfServer.Script.GameType_Eol
     {
         const int OrderBuildBase = 100;
         /// <summary>The words, and the build item each one stands for (its VehicleMaker gives the vehicle).</summary>
-        static readonly string[] BuildWords = { "mg", "plasma", "rocket ap", "rocket", "sentry", "hq" };
-        static readonly int[] BuildItemIds = { 10, 9, 1704, 11, 23, 183 };
-        static readonly string[] BuildTitles = { "MG turret", "Plasma turret", "Rocket AP turret", "Rocket turret", "Sentry", "HQ" };
+        // (2026-12-08, owner: "add 'remove shield' and the engy in the team will remove the art shield too") "shield" can only be
+        // removed by order, not built (BuildableKinds) - an Artillery Shield still comes from its kit (item 2065 places veh 844)
+        static readonly string[] BuildWords = { "mg", "plasma", "rocket ap", "rocket", "sentry", "hq", "shield" };
+        static readonly int[] BuildItemIds = { 10, 9, 1704, 11, 23, 183, 2065 };
+        static readonly string[] BuildTitles = { "MG turret", "Plasma turret", "Rocket AP turret", "Rocket turret", "Sentry", "HQ", "Artillery Shield" };
+        const int BuildableKinds = 6;   // "mg here" ... "hq here"; the shield (kind 6) is remove-only
         const int BuildCooldownMs = 30 * 1000;   // (2026-11-17, owner: 30 s, was 2 min)
         const int BuildWorkMs = 3000;
         const int BuildTravelTimeoutMs = 60000;
@@ -333,6 +336,7 @@ namespace InfServer.Script.GameType_Eol
             if (what == "rap" || what == "rocketap" || what == "rocket-ap") what = "rocket ap";
             if (what == "mg turret") what = "mg";
             if (what.EndsWith(" turret")) what = what.Substring(0, what.Length - 7).Trim();
+            if (what == "artillery shield" || what == "art shield" || what == "artshield" || what == "shields") what = "shield";
             for (int i = 0; i < BuildWords.Length; i++)
                 if (what == BuildWords[i])
                     return i;
@@ -354,7 +358,7 @@ namespace InfServer.Script.GameType_Eol
             string what = t.Substring(0, t.Length - 5).Trim();
             if (what == "rap" || what == "rocketap" || what == "rocket-ap") what = "rocket ap";
             if (what == "mg turret") what = "mg";
-            for (int i = 0; i < BuildWords.Length; i++)
+            for (int i = 0; i < BuildableKinds; i++)
                 if (what == BuildWords[i])
                     return OrderBuildBase + i;
             return 0;
