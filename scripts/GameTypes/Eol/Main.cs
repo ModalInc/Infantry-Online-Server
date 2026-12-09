@@ -2814,6 +2814,10 @@ namespace InfServer.Script.GameType_Eol
         {
             if (v == null || at == null || v.IsDead || _arena == null)
                 return;
+            // (2026-12-09, owner: "make sure no team mates try to teleport during the koth game") no bot respawns / is moved into
+            // the D1 Arena unless it's one of the crowned fighters - it comes back in the dropship instead (Script_Eol.KothArena.cs)
+            if (InKothArena(at) && !(v is Bots.Bot ab && IsKothArenaFighter(ab)))
+                at = KothArenaExitSpot();
 
             Helpers.ObjectState merged = new Helpers.ObjectState();
             merged.positionX = at.positionX;

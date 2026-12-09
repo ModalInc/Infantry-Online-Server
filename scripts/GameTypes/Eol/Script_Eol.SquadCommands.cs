@@ -564,7 +564,8 @@ namespace InfServer.Script.GameType_Eol
         /// an enemy base.</summary>
         RoamingAttacker SummonTarget(Team team, int order)
         {
-            List<RoamingAttacker> squad = EliteSquadMembers(team).FindAll(b => !b.IsDead && !IsDeploying(b) && InPlayArea(b._state.positionX, b._state.positionY, 0) && CanSummonPlayers(b));
+            List<RoamingAttacker> squad = EliteSquadMembers(team).FindAll(b => !b.IsDead && !IsDeploying(b) && InPlayArea(b._state.positionX, b._state.positionY, 0) && CanSummonPlayers(b)
+                && !InKothArena(b._state));   // (2026-12-09) never summoned onto a bot fighting in the D1 Arena
             RoamingAttacker to = null;
             if (order == OrderHome)
             {

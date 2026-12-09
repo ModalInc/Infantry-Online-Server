@@ -440,6 +440,8 @@ namespace InfServer.Script.GameType_Eol
         {
             if (bot == null || at == null || bot.IsDead || _arena == null)
                 return;
+            if (InKothArena(at) && !IsKothArenaFighter(bot))
+                return;   // (2026-12-09) no team mate teleports into the D1 Arena (an "@" to a player fighting there, a respawn by him...)
             at = OutsideNoSpawnBuilding(at);   // (2026-11-17) never into a no-spawn building (Script_Eol.NoSpawnBuildings.cs)
             putVehicleAtSpawnLocation(bot, at);
             // (2026-11-16d, owner: "lots of invisible bots fighting") the old teleport sent the body (SC_Vehicles)
