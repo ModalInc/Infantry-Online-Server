@@ -93,8 +93,8 @@ namespace InfServer.Script.GameType_Eol
         /// dropship") Pioneer Station only: three more traders round the dropship hall, each its own NPC (veh 847 Light, 848
         /// Heavy, 849 Commander - the first one is the Med), facing the middle. Tile x, tile y, yaw.</summary>
         static readonly int[][] ExtraHelmetTraders = {
-            new[] { 847, 1626, 165, 60 },    // west, facing east
-            new[] { 848, 1746, 165, 180 },   // east, facing west
+            new[] { 847, 1613, 180, 60 },    // west, facing east (2026-12-09 owner: 1613,180)
+            new[] { 848, 1757, 179, 180 },   // east, facing west (2026-12-09 owner: 1757,179)
             new[] { 849, 1685, 232, 0 },     // south, facing north
         };
         readonly Vehicle[] _extraHelmetTraders = new Vehicle[3];
