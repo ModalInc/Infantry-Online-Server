@@ -177,6 +177,30 @@ namespace InfServer.Script.GameType_Eol
         {
             _kothArenaPlayers.RemoveWhere(p => p == null || p._arena != _arena || p.IsSpectator);
             List<InfServer.Game.Player> lost = null;
+            // (2026-12-09, owner: "if the team is left, then it counts as a win too ... a team thats IN the koth arena") once the
+            // fight is on only the crowned fighters IN the arena are in the running: a crown anywhere else is taken off, so the
+            // last team standing in the arena wins at once (it waited for crowns outside to run out)
+            if (_playerCrownStatus != null)
+                foreach (KeyValuePair<InfServer.Game.Player, PlayerCrownStatus> kv in _playerCrownStatus)
+                {
+                    InfServer.Game.Player p = kv.Key;
+                    if (kv.Value == null || !kv.Value.crown || p == null)
+                        continue;
+                    if (_kothArenaPlayers.Contains(p) && (p.IsDead || (p._state != null && InKothArena(p._state.positionX, p._state.positionY))))
+                        continue;
+                    kv.Value.crown = false;
+                    (lost ?? (lost = new List<InfServer.Game.Player>())).Add(p);
+                }
+            List<Bots.Bot> outside = null;
+            foreach (Bots.Bot b in _botCrownExpire.Keys)
+                if (b != null && !b.IsDead && !b.bCondemned && (!_kothArenaBots.Contains(b) || !InKothArena(b._state)))
+                    (outside ?? (outside = new List<Bots.Bot>())).Add(b);
+            if (outside != null)
+                foreach (Bots.Bot b in outside)
+                {
+                    _kothArenaBots.Remove(b);
+                    RemoveBotCrown(b);
+                }
             foreach (InfServer.Game.Player p in _kothArenaPlayers)
             {
                 PlayerCrownStatus cs;
