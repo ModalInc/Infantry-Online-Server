@@ -138,6 +138,7 @@ namespace InfServer.Script.GameType_Eol
             public object Protect;
             public int ProtectUntil;
             public bool Logged;
+            public bool TriggerHappy;   // (2026-12-09) never lets go of a target it can still reach - the supply drop mechs
             // lost-sight chase watchdog
             public short NoLosX, NoLosY;
             public int NoLosTick;
@@ -494,6 +495,8 @@ namespace InfServer.Script.GameType_Eol
             // turning back from the buffer: nothing but point-blank threats until it is clear
             if (m.BufferRetreatUntil != 0 && Environment.TickCount - m.BufferRetreatUntil < 0 && dist > 250)
                 return true;
+            if (m.TriggerHappy && !(target is Computer))
+                return false;   // (2026-12-09) trigger happy: anyone it can see is fair game again at once
             if (m.IgnoreUntil.Count == 0)
                 return false;
             int until;
@@ -565,6 +568,34 @@ namespace InfServer.Script.GameType_Eol
             Minds.Add(b, m);
             lock (Known) Known.Add(new WeakReference<Bot>(b));
             return m;
+        }
+
+        /// <summary>(2026-12-09, owner: "make sure the mechs are trigger happy when they are locked on. so they dont walk around
+        /// doing nothing") a slow bot (the supply drop's ExoSuits) kept failing the "getting closer" check, gave its target
+        /// up and then ignored it for 8 s - walking round while being shot at. Trigger happy: reacts at once, never runs out of
+        /// patience on a target, never ignores one it gave up on, and fires whenever a gun reaches.</summary>
+        public static void MakeTriggerHappy(Bot b)
+        {
+            if (b == null)
+                return;
+            Mind m = Get(b);
+            m.TriggerHappy = true;
+            m.P.Fighter = true;
+            m.P.TeamPlayer = true;
+            m.P.Retaliates = true;
+            m.P.ReactMs = 60 + m.R.Next(60);
+            m.P.CommitMs = 6000;
+            m.P.PatienceMs = 12000;
+            m.P.ChaseEagerness = 1.0;
+            m.P.RangeFrac = 0.5;
+            m.P.HelpRange = 1400;
+            m.P.Curiosity = 1.0;
+        }
+
+        public static bool IsTriggerHappy(Bot b)
+        {
+            Mind m;
+            return b != null && Minds.TryGetValue(b, out m) && m != null && m.TriggerHappy;
         }
 
         /// <summary>The bot's personality (rolled on first use).</summary>
@@ -921,7 +952,7 @@ namespace InfServer.Script.GameType_Eol
                 // EVERY approach (far chase, straight chase, route round) must actually be closing the gap; a bot
                 // that isn't getting closer / travelling a route within its patience drops the target and goes
                 // back to its own business - no grinding on walls, no standing off out of range.
-                if (dist > range * 1.05 && !MakingProgress(self, m, dest, now, P.PatienceMs + 1000))
+                if (dist > range * 1.05 && !m.TriggerHappy && !MakingProgress(self, m, dest, now, P.PatienceMs + 1000))
                 {
                     GiveUp(self, m, target);
                     return false;
@@ -1735,7 +1766,7 @@ namespace InfServer.Script.GameType_Eol
             }
             if (ReferenceEquals(m.HuntTarget, target))
                 m.HuntTarget = null;
-            if (target != null)
+            if (target != null && (!m.TriggerHappy || target is Computer))
                 m.IgnoreUntil[target] = Environment.TickCount + IgnoreAfterGiveUpMs;
             ResetProgress(m);
             m.NoLosTick = 0;

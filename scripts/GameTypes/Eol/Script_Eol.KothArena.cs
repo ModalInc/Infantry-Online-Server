@@ -133,13 +133,13 @@ namespace InfServer.Script.GameType_Eol
                 if (!_kothArenaLive && !_kothArenaWarned5 && elapsed >= KothArenaAtMs - KothArenaWarnMs && elapsed < KothArenaAtMs - 60000)
                 {
                     _kothArenaWarned5 = true;
-                    _arena.sendArenaMessage("&KOTH: 5 minutes until the surviving crowns are teleported to the Battle Arena (" + KothArenaName
+                    _arena.sendArenaMessage("&KOTH: 5 minutes until the surviving squad crowns (5-man squads) are teleported to the Battle Arena (" + KothArenaName
                         + ") to fight to the death!", _config.flag.victoryWarningBong);
                 }
                 if (!_kothArenaLive && !_kothArenaWarned1 && elapsed >= KothArenaAtMs - 60000 && elapsed < KothArenaAtMs)
                 {
                     _kothArenaWarned1 = true;
-                    _arena.sendArenaMessage("&KOTH: 1 minute until the surviving crowns are teleported to the Battle Arena (" + KothArenaName + ")!",
+                    _arena.sendArenaMessage("&KOTH: 1 minute until the surviving squad crowns (5-man squads) are teleported to the Battle Arena (" + KothArenaName + ")!",
                         _config.flag.victoryWarningBong);
                 }
                 if (!_kothArenaLive && elapsed >= KothArenaAtMs)
@@ -151,6 +151,11 @@ namespace InfServer.Script.GameType_Eol
             KeepKothArenaClear();
         }
 
+        /// <summary>(2026-12-09, owner: "the pirate raiders seem to be bugging out ... only 5man squad teams go into the koth
+        /// arena? bots and real players") only the 5-man squads go in - the public squads, the vehicle squad and player-made
+        /// squads. Pirates, bases, Harrier / tank crews, supply guards etc. stay out; their crowns come off when the fight starts.</summary>
+        bool KothArenaTeamAllowed(Team t) { return t != null && IsJoinableSquadTeam(t); }
+
         void StartKothArena(int now)
         {
             _kothArenaLive = true;
@@ -158,11 +163,11 @@ namespace InfServer.Script.GameType_Eol
             _kothArenaBots.Clear();
             List<InfServer.Game.Player> players = new List<InfServer.Game.Player>();
             foreach (InfServer.Game.Player p in _activeCrowns)
-                if (p != null && !p.IsSpectator && !p.IsDead && p._arena == _arena)
+                if (p != null && !p.IsSpectator && !p.IsDead && p._arena == _arena && KothArenaTeamAllowed(p._team))
                     players.Add(p);
             List<Bots.Bot> bots = new List<Bots.Bot>();
             foreach (Bots.Bot b in _botCrownExpire.Keys)
-                if (b != null && !b.IsDead && !b.bCondemned)
+                if (b != null && !b.IsDead && !b.bCondemned && KothArenaTeamAllowed(b._team))
                     bots.Add(b);
 
             List<Helpers.ObjectState> spots = KothArenaSpots(players.Count + bots.Count);
@@ -180,7 +185,7 @@ namespace InfServer.Script.GameType_Eol
                 _kothArenaBots.Add(b);
                 WarpBot(b, at);
             }
-            _arena.sendArenaMessage("&KOTH: " + (players.Count + bots.Count) + " surviving crowns have been teleported to the Battle Arena ("
+            _arena.sendArenaMessage("&KOTH: " + (players.Count + bots.Count) + " surviving squad crowns have been teleported to the Battle Arena ("
                 + KothArenaName + ") - fight to the death!", _config.flag.victoryWarningBong);
             Log.write(TLog.Normal, "[Eol] KOTH arena: {0} players + {1} bots in.", players.Count, bots.Count);
         }

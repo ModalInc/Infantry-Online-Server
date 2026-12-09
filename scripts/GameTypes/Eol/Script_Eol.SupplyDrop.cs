@@ -17,8 +17,8 @@ namespace InfServer.Script.GameType_Eol
     /// (2026-12-09, owner: "please have two supply drops happen in the map in random places thats out in the open, and have one
     /// team a different color mechs" / "make sure there is no crashing if the mech dies etc.")
     ///
-    /// Two supply drops run side by side, each on its own bot team with its own colours (the .cfg teams "Supply Guard" and
-    /// "Supply Guard Bravo"): a Supply Drop crate (veh 846: 2000 HP, the o_crates BigCrate art) on open ground in the open
+    /// Two supply drops run side by side, each on its own bot team with its own colours (the .cfg teams "Iron Talons" and
+    /// "Cobalt Reapers"): a Supply Drop crate (veh 846: 2000 HP, the o_crates BigCrate art) on open ground in the open
     /// sectors, with four ExoSuit mechs (veh 430) round it. The mechs use the squads' "@ home" guard brain
     /// (Bots/RoamingAttacker/Elite.cs): they hold round the crate and fight anything that comes near; one shot from afar goes
     /// after the shooter (SupplyGuardChaseSpot). A mech destroyed: its pilot climbs out on the spot as an Infantry (two) or a
@@ -34,7 +34,7 @@ namespace InfServer.Script.GameType_Eol
     {
         public const bool SupplyDropEnabled = true;
         /// <summary>The two guard teams (.cfg TeamInfo47 / 48: gold and teal jackets).</summary>
-        static readonly string[] SupplyGuardTeamNames = { "Supply Guard", "Supply Guard Bravo" };
+        static readonly string[] SupplyGuardTeamNames = { "Iron Talons", "Cobalt Reapers" };   // (2026-12-09, owner: "change the team name to something else cooler" - were Supply Guard / Supply Guard Bravo)
 
         const int VehSupplyDrop = 846;
         const int VehExoSuit = 430;
@@ -257,8 +257,7 @@ namespace InfServer.Script.GameType_Eol
                     made++;
             }
             string where = Helpers.posToLetterCoord(site.positionX, site.positionY);
-            _arena.sendArenaMessage("&There has been a supply drop at " + where + "! Break the crate open for 30,000 credits, Large Energizers and Large Stim Packs - "
-                + made + " mechs of the " + r.Team._name + " guard it.", _config.flag.victoryWarningBong);
+            _arena.sendArenaMessage("&There has been a supply drop at " + where + "! The " + r.Team._name + " protect it.", _config.flag.victoryWarningBong);   // (2026-12-09, owner: simpler, no rewards)
             Log.write(TLog.Normal, "[Eol] Supply drop at {0} ({1},{2}), {3} mechs ({4}).", where, site.positionX, site.positionY, made, r.Team._name);
         }
 
@@ -327,7 +326,8 @@ namespace InfServer.Script.GameType_Eol
             ItemInfo law = Itm(ItmExoLaw);
             WeaponController wl = new WeaponController(m._state, new WeaponController.WeaponSettings());
             if (law != null && wl.equip(law)) { wl.Owner = m; EolBotBrain.SetMiscWeapon(m, wl); }
-            m.SkillModeOverride = "veteran";
+            m.SkillModeOverride = "ace";   // (2026-12-09: was veteran - sharper, quicker on the trigger)
+            EolBotBrain.MakeTriggerHappy(m);   // (2026-12-09, owner: "trigger happy when they are locked on")
             m.ShowHealthToAll = true;   // (the mech's real HP on its label, like a player's vehicle)
             m.bRespawn = false;         // (destroyed: the pilot climbs out - OnSupplyMechLost)
             m.DamageImmuneUntilTick = NonZeroTick(now + 1500);
@@ -377,7 +377,8 @@ namespace InfServer.Script.GameType_Eol
                     finally { _arena.NextBotAlias = null; }
                     if (bot == null)
                         continue;
-                    bot.SkillModeOverride = "veteran";
+                    bot.SkillModeOverride = "ace";
+                    EolBotBrain.MakeTriggerHappy(bot);
                     ApplyHumanLoadout(bot, p.Cls, r.Team);
                     bot.bRespawn = false;   // (killed on foot = gone)
                     bot.DamageImmuneUntilTick = NonZeroTick(now + 800);
