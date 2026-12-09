@@ -72,6 +72,7 @@ namespace InfServer.Script.GameType_Eol
             public string HomeSector;   // (2026-11-27) open world: the crew always lands, and drives, in this sector
             public bool FixedType;   // (2026-12-05) always its own type (not the random GV-s / A2 pick)
             public short[] SpawnTile;   // (2026-11-26, owner: "spawn at different spawn points") the owner's point it last used
+            public int SectorSince;     // (2026-12-09) when it started on this sector's route - it moves on to another sector after a while
         }
 
         // ---------- (2026-11-26, owner) spawn points and routes ----------
@@ -120,6 +121,8 @@ namespace InfServer.Script.GameType_Eol
             }
         }
 
+        const int HarrierSectorStayMs = 4 * 60000;   // (2026-12-09) minutes on one sector's route before driving on to another
+
         Helpers.ObjectState HarrierRouteGoalInner(Bots.Bot b, int now)
         {
             if (b == null || b._state == null || b._type == null || !IsHarrierVeh(b._type.Id) || !IsHarrierCrewTeam(b._team))
@@ -127,6 +130,23 @@ namespace InfServer.Script.GameType_Eol
             HarrierCrew crew = _harrierCrews.Find(c => ReferenceEquals(c.Harrier, b));
             RouteWalk w;
             _routeWalk.TryGetValue(b, out w);
+            // (2026-12-09, owner: "they ride aroudn the whole map") after HarrierSectorStayMs on one sector's route it heads for
+            // another open sector's route (the farther ones first), so over time it covers the whole map
+            if (crew != null && crew.Sector != null && crew.SectorSince != 0 && now - crew.SectorSince > HarrierSectorStayMs)
+            {
+                List<string> others = new List<string>();
+                foreach (HarrierRoute r in HarrierRoutes)
+                    if (r.Sector != crew.Sector && SectorOpen(r.Sector) && !others.Contains(r.Sector)) others.Add(r.Sector);
+                if (others.Count > 0)
+                {
+                    crew.Sector = others[_arena._rand.Next(others.Count)];
+                    _routeWalk.Remove(b);
+                    w = null;
+                }
+                crew.SectorSince = now;
+            }
+            if (crew != null && crew.SectorSince == 0)
+                crew.SectorSince = now;
             string sector = crew != null && SectorOpen(crew.Sector) ? crew.Sector : null;
             if (sector == null)
             {   // its sector closed (or none yet): the open sector's route nearest to it
@@ -193,7 +213,7 @@ namespace InfServer.Script.GameType_Eol
                     if (InfServer.Bots.BotCombat.IsWallFor(level, _arena.getTile(x, y), b._type))
                         return false;
                 }
-            return true;
+            return EolSolidDetour.SolidOnLine(b, b._state.positionX, b._state.positionY, to.positionX, to.positionY) == null;   // (2026-12-09: + built turrets / walls / shields)
         }
 
         // ---------- (2026-11-26, owner: "it got stuck in this point. have it go back to the drive path if it is stuck. it should
@@ -382,15 +402,11 @@ namespace InfServer.Script.GameType_Eol
             // (2026-11-26, owner: "they were shooting the rocket law too often") the Kamenev at every range, the LAW now and then
             // (2026-12-05, owner: "the harrier gl should fire the flak gl only if its a vehicle, the main weapon GL is for foot
             // soldiers. make sure the other harrier fires laws only at vehicles too. and the main weapon on foot soldiers")
-            new HarrierCrew { HarrierVeh = VehHarrierGvs, GunnerCls = ClsSquadLeader, CloseGun = ItmKamenevScv, FarGun = ItmKamenevScv, VehicleGun = ItmLawLauncher, TeamNo = 0, HomeSector = "Sector A" },
-            new HarrierCrew { HarrierVeh = VehHarrierGvsA2, GunnerCls = ClsSergeant, CloseGun = ItmA2GrenadeLauncher, FarGun = ItmA2GrenadeLauncher, VehicleGun = ItmFlakShell, TeamNo = 0, HomeSector = "Sector C" },
-            // (2026-11-27, owner: "splitting up 1 harrier in sector A, 1 in Sector B, and 2 in sector C. random types when they
-            // spawn. they should also be split across 2 teams. so 4 in each team") open world: two more crews on a second team
-            new HarrierCrew { HarrierVeh = VehHarrierGvs, GunnerCls = ClsSquadLeader, CloseGun = ItmKamenevScv, FarGun = ItmKamenevScv, VehicleGun = ItmLawLauncher, TeamNo = 1, HomeSector = "Sector B" },
-            new HarrierCrew { HarrierVeh = VehHarrierGvsA2, GunnerCls = ClsSergeant, CloseGun = ItmA2GrenadeLauncher, FarGun = ItmA2GrenadeLauncher, VehicleGun = ItmFlakShell, TeamNo = 1, HomeSector = "Sector C" },
-            // (2026-12-05, owner: "add another 2 harriers around the map in seperate teams. one GL and the other the other version")
-            new HarrierCrew { HarrierVeh = VehHarrierGvsA2, GunnerCls = ClsSergeant, CloseGun = ItmA2GrenadeLauncher, FarGun = ItmA2GrenadeLauncher, VehicleGun = ItmFlakShell, TeamNo = 2, HomeSector = "Sector A", FixedType = true },
-            new HarrierCrew { HarrierVeh = VehHarrierGvs, GunnerCls = ClsSquadLeader, CloseGun = ItmKamenevScv, FarGun = ItmKamenevScv, VehicleGun = ItmLawLauncher, TeamNo = 3, HomeSector = "Sector B", FixedType = true },
+            // (2026-12-09, owner: "please only make it 2. 1 GL one and the other variation. and they ride aroudn the whole map.
+            // spawn at random locatiosn not the same one when tehy die") two crews, each its own team and its own fixed type: no
+            // home sector - they land at a random spawn point anywhere open and drive every open sector's route in turn
+            new HarrierCrew { HarrierVeh = VehHarrierGvs, GunnerCls = ClsSquadLeader, CloseGun = ItmKamenevScv, FarGun = ItmKamenevScv, VehicleGun = ItmLawLauncher, TeamNo = 0, FixedType = true },
+            new HarrierCrew { HarrierVeh = VehHarrierGvsA2, GunnerCls = ClsSergeant, CloseGun = ItmA2GrenadeLauncher, FarGun = ItmA2GrenadeLauncher, VehicleGun = ItmFlakShell, TeamNo = 1, FixedType = true },
         };
 
         /// <summary>(2026-11-27) the second Harrier team (open world): bot-only, its own .cfg team (TeamInfo31).</summary>
@@ -405,7 +421,7 @@ namespace InfServer.Script.GameType_Eol
         /// <summary>The crews in play: all four in the open world (two per team), else the first two.</summary>
         List<HarrierCrew> ActiveHarrierCrews()
         {
-            return EolMap.OpenWorld ? _harrierCrews : _harrierCrews.GetRange(0, 2);
+            return _harrierCrews;   // (2026-12-09: two crews everywhere)
         }
 
         Team HarrierTeamOf(HarrierCrew c)
@@ -700,6 +716,8 @@ namespace InfServer.Script.GameType_Eol
                         short[] t = spots[(k + j) % spots.Length];
                         if (other != null && ReferenceEquals(other.SpawnTile, t))
                             continue;   // (never the other crew's point)
+                        if (ReferenceEquals(c.SpawnTile, t) && open.Count + spots.Length > 2)
+                            continue;   // (2026-12-09, owner: "not the same one when tehy die") never its own last point either
                         Helpers.ObjectState at = findOpenWarpBot(_arena, (short)(t[0] * 16 + 8), (short)(t[1] * 16 + 8), 200, 56);
                         if (at == null || !_eol.IsInAnyActiveSector(at.positionX, at.positionY) || HarrierSpotIndoors(at.positionX, at.positionY))
                             continue;

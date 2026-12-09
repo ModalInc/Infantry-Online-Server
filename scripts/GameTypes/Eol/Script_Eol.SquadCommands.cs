@@ -276,6 +276,9 @@ namespace InfServer.Script.GameType_Eol
         /// <summary>The spot this squad was told to defend ("@ home"), or null.</summary>
         public Helpers.ObjectState SquadDefendPoint(Team t, int now)
         {
+            Helpers.ObjectState supply = SupplyGuardPoint(t);   // (2026-12-09) the supply drop's mechs guard their crate
+            if (supply != null)
+                return supply;
             SquadDefend d;
             if (t == null || !_squadDefend.TryGetValue(t, out d))
                 return null;
@@ -561,7 +564,8 @@ namespace InfServer.Script.GameType_Eol
         /// an enemy base.</summary>
         RoamingAttacker SummonTarget(Team team, int order)
         {
-            List<RoamingAttacker> squad = EliteSquadMembers(team).FindAll(b => !b.IsDead && !IsDeploying(b) && InPlayArea(b._state.positionX, b._state.positionY, 0) && CanSummonPlayers(b));
+            List<RoamingAttacker> squad = EliteSquadMembers(team).FindAll(b => !b.IsDead && !IsDeploying(b) && InPlayArea(b._state.positionX, b._state.positionY, 0) && CanSummonPlayers(b)
+                && !InKothArena(b._state));   // (2026-12-09) never summoned onto a bot fighting in the D1 Arena
             RoamingAttacker to = null;
             if (order == OrderHome)
             {

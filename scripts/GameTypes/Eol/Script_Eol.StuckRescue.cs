@@ -66,6 +66,8 @@ namespace InfServer.Script.GameType_Eol
                 // teleported again and again by this rescue; assassins now always move (straight for the 30k)
                 if (IsBountyHunterBotTeam(b._team))
                     continue;
+                if (IsKothArenaFighter(b))
+                    continue;   // (2026-12-09) fighting in the D1 Arena - never moved out
                 short x = b._state.positionX, y = b._state.positionY;
                 if (PollVehicleIndoors(b, x, y, now))
                     continue;

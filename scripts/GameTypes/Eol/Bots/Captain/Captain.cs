@@ -141,6 +141,16 @@ namespace InfServer.Script.GameType_Eol
                 HoldPosition();
                 return false;
             }
+            // (2026-12-09, owner: "the base pirates are a little bugged if the yare in teh arena") fighting in the D1 Arena: shoot
+            // what it sees, else walk at the nearest enemy fighter - never off home (it can't get out of there)
+            if (_baseScript != null && !IsDead && _baseScript.IsKothArenaFighter(this))
+            {
+                int arenaNow = Environment.TickCount;
+                InLiveCombat = false;
+                if (!fireAtEnemy(arenaNow))
+                    _baseScript.KothArenaMove(this, arenaNow);
+                return base.poll();
+            }
             _bStrafe = false;
 
             if (myvHq != null && (myvHq.IsDead || myvHq._team != _team))

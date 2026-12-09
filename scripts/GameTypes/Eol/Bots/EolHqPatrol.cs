@@ -847,6 +847,9 @@ namespace InfServer.Script.GameType_Eol
                     scale = 1.05f;
                 }
 
+                // (2026-12-09) a built turret / wall / HQ / shield in the way: round it (EolSolidDetour)
+                aim = EolSolidDetour.AdjustAim(bot, aim);
+
                 long aimDistSq = DistSq(bx, by, aim.positionX, aim.positionY);
                 if (aimDistSq < 28L * 28L)
                 {

@@ -914,6 +914,7 @@ namespace InfServer.Script.GameType_Eol
             CreateStrikeTeams();   // local 2026-11-14: three human-class strike teams
             botTeamRaid2 = CreateAndRegisterBotTeam("Pirate Raiders Bravo");
             CreateSwarmTeam();   // (2026-11-16c) the Alien Swarm (Script_Eol.AlienSwarm.cs)
+            CreateSupplyGuardTeam();   // (2026-12-09) the mechs guarding a supply drop (Script_Eol.SupplyDrop.cs)
 
             _eolBorderWallTeam = new Team(_arena, _arena._server);
             _eolBorderWallTeam._name = "Eol Radiation Border";
@@ -2143,6 +2144,8 @@ namespace InfServer.Script.GameType_Eol
             PollNoSummonFlags(now);  // (2026-11-18) standard carriers can't be summoned (Script_Eol.FlagSummonBlock.cs)
             PollChokeRescue(now);    // bots wedged in a known choke (146,411) are moved out (Script_Eol.ChokeRescue.cs)
             PollStuckRescue(now);    // (2026-11-17) any bot stuck anywhere: to a team mate / open ground (Script_Eol.StuckRescue.cs)
+            SafeRun("supply drop", () => PollSupplyDrop(now));   // (2026-12-09) Script_Eol.SupplyDrop.cs
+            SafeRun("koth arena", () => PollKothArena(now));   // (2026-12-09) the D1 Arena fight to the death - Script_Eol.KothArena.cs
             SafeRun("swarms", () => PollAlienSwarm(now));    // the Alien Swarm + the Pirate Raiders (Script_Eol.AlienSwarm.cs)
             SafeRun("harrier crews", () => PollEliteSquads(now));   // (2026-11-26: the Low Life Thugs' Harrier crews)
             SafeRun("strike teams", () => PollStrikeTeams(now));   // local: three human-class strike teams
@@ -2811,6 +2814,10 @@ namespace InfServer.Script.GameType_Eol
         {
             if (v == null || at == null || v.IsDead || _arena == null)
                 return;
+            // (2026-12-09, owner: "make sure no team mates try to teleport during the koth game") no bot respawns / is moved into
+            // the D1 Arena unless it's one of the crowned fighters - it comes back in the dropship instead (Script_Eol.KothArena.cs)
+            if (InKothArena(at) && !(v is Bots.Bot ab && IsKothArenaFighter(ab)))
+                at = KothArenaExitSpot();
 
             Helpers.ObjectState merged = new Helpers.ObjectState();
             merged.positionX = at.positionX;
@@ -6814,7 +6821,7 @@ namespace InfServer.Script.GameType_Eol
             if (queenDied)
                 OnSwarmNestDeath(dead, killer);
             // (2026-11-18) a vehicle-squad bot's vehicle destroyed: its rider goes on foot - no kill reward for the vehicle
-            bool vehicleLost = !queenDied && (OnVehicleSquadVehicleLost(dead) || OnHarrierLost(dead) || OnTankLost(dead));   // (2026-11-26: + a Harrier - its crew gets out)
+            bool vehicleLost = !queenDied && (OnVehicleSquadVehicleLost(dead) || OnHarrierLost(dead) || OnTankLost(dead) || OnSupplyMechLost(dead));   // (2026-11-26: + a Harrier - its crew gets out)
             if (!queenDied && !vehicleLost && killer != null && dead != null && dead._team != killer._team)
             {
                 calculateBotKillRewards(dead, killer);
@@ -6965,6 +6972,10 @@ namespace InfServer.Script.GameType_Eol
                 return true;
             if (TryRhinoPitchCommand(player, cmd, payload))
                 return true;   // (2026-12-05) *rhinopitch N - Script_Eol.TankCrews.cs
+            if (TryKothArenaCommand(player, cmd, payload))
+                return true;   // (2026-12-09) *kotharena - Script_Eol.KothArena.cs
+            if (TrySupplyDropCommand(player, cmd, payload))
+                return true;   // (2026-12-09) *supplydrop [here] - Script_Eol.SupplyDrop.cs
             if (TryGunDiagCommand(player, cmd))
                 return true;   // (2026-12-05) *gundiag - Script_Eol.GunDiag.cs
             if (TryTankModCommand(player, cmd, payload))
@@ -7629,6 +7640,8 @@ namespace InfServer.Script.GameType_Eol
         public bool vehicleDeath(Vehicle dead, InfServer.Game.Player killer)
         {
             OnArtilleryShieldDeath(dead);   // (2026-12-08) the shield's cages go with it
+            if (OnSupplyCrateDeath(dead, killer))
+                return true;   // (2026-12-09) the supply drop crate broken open - its loot (Script_Eol.SupplyDrop.cs)
             if (OnSwarmNestDeath(dead, killer))
                 return true;   // the Alien Swarm's nest (Script_Eol.AlienSwarm.cs)
             try { OnSquadHqDestroyed(dead); }   // (2026-12-04) the squad stops respawning at the dead HQ's spot
@@ -7713,6 +7726,22 @@ namespace InfServer.Script.GameType_Eol
         [Scripts.Event("Player.Death")]
         public bool playerDeath(InfServer.Game.Player victim, InfServer.Game.Player killer, Helpers.KillType killType, CS_VehicleDeath update)
         {
+            // (2026-12-09, owner: "if a real player dies to a turret, or another bot, or a real player, they lose their crown.
+            // basically any death. before they kept a crown on a turret killing them") any death in a KOTH round takes the crown
+            // (it used to count only kills by a player or a bot, up to the zone's death count - a turret kill cost nothing)
+            try
+            {
+                PlayerCrownStatus dcs;
+                if (_kothGameRunning && victim != null && _playerCrownStatus != null && !(killType == Helpers.KillType.Player && killer != null)
+                    && _playerCrownStatus.TryGetValue(victim, out dcs) && dcs != null && dcs.crown)   // (a player kill: done in the kill hook, after the killer's credit)
+                {
+                    dcs.crown = false;
+                    dcs.crownDeaths = Math.Max(dcs.crownDeaths, _config.king.deathCount);
+                    QueueKothCrownBroadcast(false, new List<InfServer.Game.Player> { victim });
+                    QueueKothCrownResync();
+                }
+            }
+            catch (Exception ex) { Log.write(TLog.Warning, "[Eol] KOTH crown on death: " + ex.Message); }
             // Killed by a dead alien's acid blood: the client can only say "explosion" (the alien is gone), so
             // say what really happened (local 2026-11-14)
             int goreTick;
@@ -7870,6 +7899,17 @@ namespace InfServer.Script.GameType_Eol
             // lookups below threw and nothing was counted. CrownOf makes the entry on demand.
             // (2026-11-29, owner: "if you kill a team member, it resets the Koth crown ... that should not happen") a team kill
             // leaves both crowns alone: the victim's crown death isn't counted, the killer's timer isn't refreshed
+            // (2026-12-09, owner: "basically any death") a team kill costs the victim's crown too (no credit for the killer)
+            if (_kothGameRunning && teamKill)
+            {
+                PlayerCrownStatus tvs = CrownOf(victim);
+                if (tvs.crown)
+                {
+                    tvs.crown = false;
+                    QueueKothCrownBroadcast(false, new List<InfServer.Game.Player> { victim });
+                    QueueKothCrownResync();
+                }
+            }
             if (_kothGameRunning && !teamKill)
             {
                 PlayerCrownStatus vs = CrownOf(victim), ks = CrownOf(killer);
@@ -7877,7 +7917,7 @@ namespace InfServer.Script.GameType_Eol
                 {
                     vs.crownDeaths++;
 
-                    if (vs.crownDeaths >= _config.king.deathCount)
+                    if (true)   // (2026-12-09: one death and the crown is gone - was after the zone's death count)
                     {
                         vs.crown = false;
                         QueueKothCrownBroadcast(false, _noCrowns);
@@ -8000,7 +8040,7 @@ namespace InfServer.Script.GameType_Eol
             // Titanium Alloy as the needed item: the client hid every product you couldn't pay for, so nobody could
             // see what the VPPC sells or what it costs. Charged here instead, only once the purchase went through.
             // Helmet Trader: its products are handled in Script_Eol.Vendors.cs (nothing for the engine to produce)
-            if (computer != null && computer._type != null && computer._type.Id == HelmetTraderVehId)
+            if (computer != null && computer._type != null && IsHelmetTraderVeh(computer._type.Id))   // (2026-12-09: + the three round the dropship)
             {
                 HandleHelmetTrader(player, product);
                 return false;
@@ -8349,6 +8389,13 @@ namespace InfServer.Script.GameType_Eol
         [Scripts.Event("Player.WarpItem")]
         public bool playerWarpItem(InfServer.Game.Player player, ItemInfo.WarpItem item, ushort targetPlayerID, short posX, short posY)
         {
+            // (2026-12-09) the D1 Arena: no teleporting out of it, or onto someone in it (Script_Eol.KothArena.cs)
+            string arenaBlock = KothArenaWarpBlock(player, targetPlayerID);
+            if (arenaBlock != null)
+            {
+                player.sendMessage(-1, arenaBlock);
+                return false;
+            }
             // (2026-11-21, owner: "the HQ recall does not work on the new HQs we did, make sure it finds that new one")
             // the HQ Teleport (itm 208, lio warp group 70 = "HQWarp", relative id 69) is done here: the engine put the player
             // on the HQ's exact centre (a 0 x 0 warp box - inside the HQ building now). Lands on open ground round the team's
@@ -8410,6 +8457,11 @@ namespace InfServer.Script.GameType_Eol
         [Scripts.Event("Player.MakeVehicle")]
         public bool playerMakeVehicle(InfServer.Game.Player player, ItemInfo.VehicleMaker item, short posX, short posY)
         {
+            if (KothArenaBlocksHq(item, posX, posY))
+            {   // (2026-12-09) no HQ next to the D1 Arena - no HQ recall into it (Script_Eol.KothArena.cs)
+                player.sendMessage(-1, "You can't build an HQ this close to the Battle Arena.");
+                return false;
+            }
             return true;
         }
 

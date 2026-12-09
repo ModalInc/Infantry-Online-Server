@@ -432,7 +432,7 @@ namespace InfServer.Script.GameType_Eol
                 for (int attempt = 0; attempt < 300; attempt++)
                 {
                     int px = (x0 + _arena._rand.Next(80)) * 16 + 8, py = (y0 + _arena._rand.Next(80)) * 16 + 8;
-                    if (!_eol.IsInSector(kv.Key, px, py) || !BossGroundClear(px, py, attempt < 200 ? 96 : 64))
+                    if (!_eol.IsInSector(kv.Key, px, py) || !BossGroundClear(px, py, attempt < 200 ? 96 : 64) || NearKothArena(px, py, 600))
                         continue;
                     Log.write(TLog.Normal, "[Eol] {0}: square {1} ({2}).", _sw.Title, kv.Value, kv.Key);
                     return new Helpers.ObjectState { positionX = (short)px, positionY = (short)py };

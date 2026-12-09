@@ -160,7 +160,7 @@ namespace InfServer.Script.GameType_Eol
             for (int k = -1; k <= 1; k++)
                 if (!EolHqPatrol.TileLineClear(_arena, (short)(x0 + nx * k), (short)(y0 + ny * k), (short)(x1 + nx * k), (short)(y1 + ny * k)))
                     return false;
-            return true;
+            return EolSolidDetour.SolidOnLine(_arena, x0, y0, x1, y1, 12) == null;   // (2026-12-09: + built turrets / walls / shields)
         }
 
         /// <summary>A random spot from <paramref name="spots"/> at least 70 px from every bot still walking in.</summary>
@@ -440,6 +440,8 @@ namespace InfServer.Script.GameType_Eol
         {
             if (bot == null || at == null || bot.IsDead || _arena == null)
                 return;
+            if (InKothArena(at) && !IsKothArenaFighter(bot))
+                return;   // (2026-12-09) no team mate teleports into the D1 Arena (an "@" to a player fighting there, a respawn by him...)
             at = OutsideNoSpawnBuilding(at);   // (2026-11-17) never into a no-spawn building (Script_Eol.NoSpawnBuildings.cs)
             putVehicleAtSpawnLocation(bot, at);
             // (2026-11-16d, owner: "lots of invisible bots fighting") the old teleport sent the body (SC_Vehicles)

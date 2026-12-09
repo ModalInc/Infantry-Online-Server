@@ -91,6 +91,8 @@ namespace InfServer.Script.GameType_Eol
             // objectives) - no territory; the two elite roaming squads hold the base corner
             if (IsDefenseBotTeam(b._team))
                 return BotTerritory.None;
+            if (IsSupplyGuardTeam(b._team))
+                return BotTerritory.None;   // (2026-12-09) the supply drop's guards stay by their crate wherever it lands
             if (IsEliteSquadTeam(b._team))
                 return BotTerritory.Elite;
             return BotTerritory.Human;
