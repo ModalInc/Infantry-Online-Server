@@ -8006,7 +8006,7 @@ namespace InfServer.Script.GameType_Eol
             // Titanium Alloy as the needed item: the client hid every product you couldn't pay for, so nobody could
             // see what the VPPC sells or what it costs. Charged here instead, only once the purchase went through.
             // Helmet Trader: its products are handled in Script_Eol.Vendors.cs (nothing for the engine to produce)
-            if (computer != null && computer._type != null && computer._type.Id == HelmetTraderVehId)
+            if (computer != null && computer._type != null && IsHelmetTraderVeh(computer._type.Id))   // (2026-12-09: + the three round the dropship)
             {
                 HandleHelmetTrader(player, product);
                 return false;

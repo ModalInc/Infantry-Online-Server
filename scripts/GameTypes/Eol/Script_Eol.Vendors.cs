@@ -89,6 +89,16 @@ namespace InfServer.Script.GameType_Eol
         static short HelmetTraderX { get { return EolMap.OpenWorld ? (short)(1687 * 16 + 8) : (short)(1667 * 16 + 8); } }
         static short HelmetTraderY { get { return EolMap.OpenWorld ? (short)(119 * 16 + 8) : (short)(165 * 16 + 8); } }
         const byte HelmetTraderYaw = 120;
+        /// <summary>(2026-12-09, owner: "place helmet traders west, east and south different colors so they are around the
+        /// dropship") Pioneer Station only: three more traders round the dropship hall, each its own NPC (veh 847 Light, 848
+        /// Heavy, 849 Commander - the first one is the Med), facing the middle. Tile x, tile y, yaw.</summary>
+        static readonly int[][] ExtraHelmetTraders = {
+            new[] { 847, 1626, 165, 60 },    // west, facing east
+            new[] { 848, 1746, 165, 180 },   // east, facing west
+            new[] { 849, 1685, 232, 0 },     // south, facing north
+        };
+        readonly Vehicle[] _extraHelmetTraders = new Vehicle[3];
+        public static bool IsHelmetTraderVeh(int id) { return id == HelmetTraderVehId || id == 847 || id == 848 || id == 849; }
         // (2026-11-15, owner: min $500 + 200 xp a helmet, a bit more for the better ones)
         const int HelmetBasePrice = 500, HelmetSpecialistPrice = 750, HelmetCommandPrice = 1000;
         /// <summary>Experience per helmet = its cash value x 2/5 (500 -> 200, 750 -> 300, 1000 -> 400).</summary>
@@ -167,6 +177,13 @@ namespace InfServer.Script.GameType_Eol
             // (one still waiting in the despawn queue is left to go first - never two traders at once)
             if (VehicleGone(_helmetTrader) && !IsVehicleDespawnQueued(_helmetTrader))
                 _helmetTrader = PlaceTraderVehicle(HelmetTraderVehId, HelmetTraderX, HelmetTraderY, peaceful, exact: true, yaw: HelmetTraderYaw);
+            if (EolMap.OpenWorld)
+                for (int i = 0; i < ExtraHelmetTraders.Length; i++)
+                {
+                    int[] t = ExtraHelmetTraders[i];
+                    if (VehicleGone(_extraHelmetTraders[i]) && !IsVehicleDespawnQueued(_extraHelmetTraders[i]))
+                        _extraHelmetTraders[i] = PlaceTraderVehicle(t[0], (short)(t[1] * 16 + 8), (short)(t[2] * 16 + 8), peaceful, exact: true, yaw: (byte)t[3]);
+                }
 
             // slots wanted: (2026-11-21, owner: "the ammo vendor spawns randomly around in each sector when active, lets do 5
             // in each") VendorsPerSector random open outdoor spots in every open sector, picked when the sector opens and kept
