@@ -213,7 +213,7 @@ namespace InfServer.Script.GameType_Eol
                     if (InfServer.Bots.BotCombat.IsWallFor(level, _arena.getTile(x, y), b._type))
                         return false;
                 }
-            return true;
+            return EolSolidDetour.SolidOnLine(b, b._state.positionX, b._state.positionY, to.positionX, to.positionY) == null;   // (2026-12-09: + built turrets / walls / shields)
         }
 
         // ---------- (2026-11-26, owner: "it got stuck in this point. have it go back to the drive path if it is stuck. it should

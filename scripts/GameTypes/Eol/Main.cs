@@ -7726,6 +7726,22 @@ namespace InfServer.Script.GameType_Eol
         [Scripts.Event("Player.Death")]
         public bool playerDeath(InfServer.Game.Player victim, InfServer.Game.Player killer, Helpers.KillType killType, CS_VehicleDeath update)
         {
+            // (2026-12-09, owner: "if a real player dies to a turret, or another bot, or a real player, they lose their crown.
+            // basically any death. before they kept a crown on a turret killing them") any death in a KOTH round takes the crown
+            // (it used to count only kills by a player or a bot, up to the zone's death count - a turret kill cost nothing)
+            try
+            {
+                PlayerCrownStatus dcs;
+                if (_kothGameRunning && victim != null && _playerCrownStatus != null && !(killType == Helpers.KillType.Player && killer != null)
+                    && _playerCrownStatus.TryGetValue(victim, out dcs) && dcs != null && dcs.crown)   // (a player kill: done in the kill hook, after the killer's credit)
+                {
+                    dcs.crown = false;
+                    dcs.crownDeaths = Math.Max(dcs.crownDeaths, _config.king.deathCount);
+                    QueueKothCrownBroadcast(false, new List<InfServer.Game.Player> { victim });
+                    QueueKothCrownResync();
+                }
+            }
+            catch (Exception ex) { Log.write(TLog.Warning, "[Eol] KOTH crown on death: " + ex.Message); }
             // Killed by a dead alien's acid blood: the client can only say "explosion" (the alien is gone), so
             // say what really happened (local 2026-11-14)
             int goreTick;
@@ -7883,6 +7899,17 @@ namespace InfServer.Script.GameType_Eol
             // lookups below threw and nothing was counted. CrownOf makes the entry on demand.
             // (2026-11-29, owner: "if you kill a team member, it resets the Koth crown ... that should not happen") a team kill
             // leaves both crowns alone: the victim's crown death isn't counted, the killer's timer isn't refreshed
+            // (2026-12-09, owner: "basically any death") a team kill costs the victim's crown too (no credit for the killer)
+            if (_kothGameRunning && teamKill)
+            {
+                PlayerCrownStatus tvs = CrownOf(victim);
+                if (tvs.crown)
+                {
+                    tvs.crown = false;
+                    QueueKothCrownBroadcast(false, new List<InfServer.Game.Player> { victim });
+                    QueueKothCrownResync();
+                }
+            }
             if (_kothGameRunning && !teamKill)
             {
                 PlayerCrownStatus vs = CrownOf(victim), ks = CrownOf(killer);
@@ -7890,7 +7917,7 @@ namespace InfServer.Script.GameType_Eol
                 {
                     vs.crownDeaths++;
 
-                    if (vs.crownDeaths >= _config.king.deathCount)
+                    if (true)   // (2026-12-09: one death and the crown is gone - was after the zone's death count)
                     {
                         vs.crown = false;
                         QueueKothCrownBroadcast(false, _noCrowns);
