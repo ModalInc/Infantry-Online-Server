@@ -45,8 +45,8 @@ namespace InfServer.Script.GameType_Eol
             {
                 int spacing = attempt < 300 ? VendorMinSpacing : attempt < 450 ? VendorMinSpacing / 2 : 0;
                 int px = _rand.Next(minX, maxX + 1), py = _rand.Next(minY, maxY + 1);
-                if (!_eol.IsInSector(sector, px, py) || !VendorGroundClear(px, py))
-                    continue;
+                if (!_eol.IsInSector(sector, px, py) || !VendorGroundClear(px, py) || NearKothArena(px, py, 64))
+                    continue;   // (2026-12-09: never in the D1 Arena)
                 bool near = false;
                 foreach (KeyValuePair<string, VendorSlot> kv in _vendorSlots)
                     if (kv.Key.StartsWith(sector + "#") && Math.Abs(kv.Value.X - px) < spacing && Math.Abs(kv.Value.Y - py) < spacing)

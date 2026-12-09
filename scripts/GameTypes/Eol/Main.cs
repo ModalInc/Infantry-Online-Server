@@ -2145,6 +2145,7 @@ namespace InfServer.Script.GameType_Eol
             PollChokeRescue(now);    // bots wedged in a known choke (146,411) are moved out (Script_Eol.ChokeRescue.cs)
             PollStuckRescue(now);    // (2026-11-17) any bot stuck anywhere: to a team mate / open ground (Script_Eol.StuckRescue.cs)
             SafeRun("supply drop", () => PollSupplyDrop(now));   // (2026-12-09) Script_Eol.SupplyDrop.cs
+            SafeRun("koth arena", () => PollKothArena(now));   // (2026-12-09) the D1 Arena fight to the death - Script_Eol.KothArena.cs
             SafeRun("swarms", () => PollAlienSwarm(now));    // the Alien Swarm + the Pirate Raiders (Script_Eol.AlienSwarm.cs)
             SafeRun("harrier crews", () => PollEliteSquads(now));   // (2026-11-26: the Low Life Thugs' Harrier crews)
             SafeRun("strike teams", () => PollStrikeTeams(now));   // local: three human-class strike teams
@@ -6967,6 +6968,8 @@ namespace InfServer.Script.GameType_Eol
                 return true;
             if (TryRhinoPitchCommand(player, cmd, payload))
                 return true;   // (2026-12-05) *rhinopitch N - Script_Eol.TankCrews.cs
+            if (TryKothArenaCommand(player, cmd, payload))
+                return true;   // (2026-12-09) *kotharena - Script_Eol.KothArena.cs
             if (TrySupplyDropCommand(player, cmd, payload))
                 return true;   // (2026-12-09) *supplydrop [here] - Script_Eol.SupplyDrop.cs
             if (TryGunDiagCommand(player, cmd))
@@ -8355,6 +8358,13 @@ namespace InfServer.Script.GameType_Eol
         [Scripts.Event("Player.WarpItem")]
         public bool playerWarpItem(InfServer.Game.Player player, ItemInfo.WarpItem item, ushort targetPlayerID, short posX, short posY)
         {
+            // (2026-12-09) the D1 Arena: no teleporting out of it, or onto someone in it (Script_Eol.KothArena.cs)
+            string arenaBlock = KothArenaWarpBlock(player, targetPlayerID);
+            if (arenaBlock != null)
+            {
+                player.sendMessage(-1, arenaBlock);
+                return false;
+            }
             // (2026-11-21, owner: "the HQ recall does not work on the new HQs we did, make sure it finds that new one")
             // the HQ Teleport (itm 208, lio warp group 70 = "HQWarp", relative id 69) is done here: the engine put the player
             // on the HQ's exact centre (a 0 x 0 warp box - inside the HQ building now). Lands on open ground round the team's
@@ -8416,6 +8426,11 @@ namespace InfServer.Script.GameType_Eol
         [Scripts.Event("Player.MakeVehicle")]
         public bool playerMakeVehicle(InfServer.Game.Player player, ItemInfo.VehicleMaker item, short posX, short posY)
         {
+            if (KothArenaBlocksHq(item, posX, posY))
+            {   // (2026-12-09) no HQ next to the D1 Arena - no HQ recall into it (Script_Eol.KothArena.cs)
+                player.sendMessage(-1, "You can't build an HQ this close to the Battle Arena.");
+                return false;
+            }
             return true;
         }
 

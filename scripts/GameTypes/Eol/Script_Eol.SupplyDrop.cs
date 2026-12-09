@@ -190,7 +190,7 @@ namespace InfServer.Script.GameType_Eol
             {
                 short x = (short)(200 + _arena._rand.Next(Math.Max(1, w - 400)));
                 short y = (short)(200 + _arena._rand.Next(Math.Max(1, h - 400)));
-                if (!InPlayArea(x, y, 300) || NearNewPlayerBuffer(x, y) || IsIndoors(x, y))
+                if (!InPlayArea(x, y, 300) || NearNewPlayerBuffer(x, y) || IsIndoors(x, y) || NearKothArena(x, y, 400))
                     continue;
                 if (!BossGroundClear(x, y, attempt < 400 ? 96 : 64))
                     continue;

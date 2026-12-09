@@ -258,6 +258,8 @@ namespace InfServer.Script.GameType_Eol
                     short x = (short)(tx * 16 + 8), y = (short)(ty * 16 + 8);
                     if (_arena.getTerrainID(x, y) == BuildingFloorTerrain)
                         continue;
+                    if (NearKothArena(x, y, 64))
+                        continue;   // (2026-12-09) never in the D1 Arena
                     if (!TileOpenAround(x, y))
                         continue;
                     if (_eol != null && !_eol.IsInAnyActiveSector(x, y))

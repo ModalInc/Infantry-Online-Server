@@ -54,6 +54,7 @@ namespace InfServer.Script.GameType_Eol
         {
             if (CarriesNoSummonFlag(p)) return "you carry a flag";
             if (InNoSummonVehicle(p)) return "you're in a vehicle";
+            if (p != null && p._state != null && InKothArena(p._state.positionX, p._state.positionY)) return "you're in the Battle Arena";   // (2026-12-09)
             return null;
         }
 
