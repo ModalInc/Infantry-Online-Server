@@ -23,8 +23,8 @@ namespace InfServer.Script.GameType_Eol
     /// (Bots/RoamingAttacker/Elite.cs): they hold round the crate and fight anything that comes near; one shot from afar goes
     /// after the shooter (SupplyGuardChaseSpot). A mech destroyed: its pilot climbs out on the spot as an Infantry (two) or a
     /// Marine (two), same name, and fights on; a pilot killed is gone. The crate broken open drops 3 x Credit - 10,000, 2 Large
-    /// Energizers and 2 Large Stim Packs where it stood. Not opened within SupplyDropLifeMs: flown out. Guards left after it's
-    /// opened stay round the spot for SupplyGuardLingerMs, then leave. Each drop comes back SupplyDropMinGapMs-MaxGapMs after
+    /// Energizers and 2 Large Stim Packs where it stood. Not opened within SupplyDropLifeMs: flown out. The crate broken open: its guards (mechs and pilots) are removed
+    /// at once (2026-12-09 owner). Each drop comes back SupplyDropMinGapMs-MaxGapMs after
     /// it ended.
     /// Crash safety: nothing is made or removed inside a death hook - the pilots, the loot and the teardown all happen in the
     /// next poll (making bots / items inside the death hook is what brought the zone down with the tanks), and every poll and
@@ -44,7 +44,7 @@ namespace InfServer.Script.GameType_Eol
         const int SupplyDropMinGapMs = 15 * 60000;      // then 15-25 min after that drop ended
         const int SupplyDropMaxGapMs = 25 * 60000;
         const int SupplyDropLifeMs = 20 * 60000;        // not opened in 20 min: flown out
-        const int SupplyGuardLingerMs = 60000;          // guards left after it's opened: a minute round the spot
+        const int SupplyGuardLingerMs = 0;              // (2026-12-09, owner: "if the supply crate dies, the mechs should also be removed") the guards go as soon as it is opened (was a minute)
         const int SupplyDropApart = 3200;               // px: the two drops never land closer than this
 
         /// <summary>The four guards: two Infantry, two Marines - each in an ExoSuit.</summary>
