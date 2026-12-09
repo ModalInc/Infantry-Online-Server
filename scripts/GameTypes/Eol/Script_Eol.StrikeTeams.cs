@@ -315,7 +315,7 @@ namespace InfServer.Script.GameType_Eol
         /// <summary>Roaming squads players may join (pirate elite squad, vehicle squad, human squads).</summary>
         public bool IsJoinableSquadTeam(Team t)
         {
-            return t != null && IsRoamingSquadTeam(t) && !IsAssassinTeam(t) && !IsPirateRaidTeam(t) && !IsHarrierCrewTeam(t) && !IsTankCrewTeam(t);   // (2026-11-26: nobody joins the Harrier crews - 2026-12-05: or the tank crews)
+            return t != null && IsRoamingSquadTeam(t) && !IsAssassinTeam(t) && !IsPirateRaidTeam(t) && !IsHarrierCrewTeam(t) && !IsTankCrewTeam(t) && !IsSupplyGuardTeam(t);   // (2026-11-26: nobody joins the Harrier crews - 2026-12-05: or the tank crews)
         }
 
         /// <summary>Players on a squad right now (not spectating).</summary>

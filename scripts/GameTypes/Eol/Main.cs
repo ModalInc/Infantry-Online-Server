@@ -914,6 +914,7 @@ namespace InfServer.Script.GameType_Eol
             CreateStrikeTeams();   // local 2026-11-14: three human-class strike teams
             botTeamRaid2 = CreateAndRegisterBotTeam("Pirate Raiders Bravo");
             CreateSwarmTeam();   // (2026-11-16c) the Alien Swarm (Script_Eol.AlienSwarm.cs)
+            CreateSupplyGuardTeam();   // (2026-12-09) the mechs guarding a supply drop (Script_Eol.SupplyDrop.cs)
 
             _eolBorderWallTeam = new Team(_arena, _arena._server);
             _eolBorderWallTeam._name = "Eol Radiation Border";
@@ -2143,6 +2144,7 @@ namespace InfServer.Script.GameType_Eol
             PollNoSummonFlags(now);  // (2026-11-18) standard carriers can't be summoned (Script_Eol.FlagSummonBlock.cs)
             PollChokeRescue(now);    // bots wedged in a known choke (146,411) are moved out (Script_Eol.ChokeRescue.cs)
             PollStuckRescue(now);    // (2026-11-17) any bot stuck anywhere: to a team mate / open ground (Script_Eol.StuckRescue.cs)
+            SafeRun("supply drop", () => PollSupplyDrop(now));   // (2026-12-09) Script_Eol.SupplyDrop.cs
             SafeRun("swarms", () => PollAlienSwarm(now));    // the Alien Swarm + the Pirate Raiders (Script_Eol.AlienSwarm.cs)
             SafeRun("harrier crews", () => PollEliteSquads(now));   // (2026-11-26: the Low Life Thugs' Harrier crews)
             SafeRun("strike teams", () => PollStrikeTeams(now));   // local: three human-class strike teams
@@ -6814,7 +6816,7 @@ namespace InfServer.Script.GameType_Eol
             if (queenDied)
                 OnSwarmNestDeath(dead, killer);
             // (2026-11-18) a vehicle-squad bot's vehicle destroyed: its rider goes on foot - no kill reward for the vehicle
-            bool vehicleLost = !queenDied && (OnVehicleSquadVehicleLost(dead) || OnHarrierLost(dead) || OnTankLost(dead));   // (2026-11-26: + a Harrier - its crew gets out)
+            bool vehicleLost = !queenDied && (OnVehicleSquadVehicleLost(dead) || OnHarrierLost(dead) || OnTankLost(dead) || OnSupplyMechLost(dead));   // (2026-11-26: + a Harrier - its crew gets out)
             if (!queenDied && !vehicleLost && killer != null && dead != null && dead._team != killer._team)
             {
                 calculateBotKillRewards(dead, killer);
@@ -6965,6 +6967,8 @@ namespace InfServer.Script.GameType_Eol
                 return true;
             if (TryRhinoPitchCommand(player, cmd, payload))
                 return true;   // (2026-12-05) *rhinopitch N - Script_Eol.TankCrews.cs
+            if (TrySupplyDropCommand(player, cmd, payload))
+                return true;   // (2026-12-09) *supplydrop [here] - Script_Eol.SupplyDrop.cs
             if (TryGunDiagCommand(player, cmd))
                 return true;   // (2026-12-05) *gundiag - Script_Eol.GunDiag.cs
             if (TryTankModCommand(player, cmd, payload))
@@ -7629,6 +7633,8 @@ namespace InfServer.Script.GameType_Eol
         public bool vehicleDeath(Vehicle dead, InfServer.Game.Player killer)
         {
             OnArtilleryShieldDeath(dead);   // (2026-12-08) the shield's cages go with it
+            if (OnSupplyCrateDeath(dead, killer))
+                return true;   // (2026-12-09) the supply drop crate broken open - its loot (Script_Eol.SupplyDrop.cs)
             if (OnSwarmNestDeath(dead, killer))
                 return true;   // the Alien Swarm's nest (Script_Eol.AlienSwarm.cs)
             try { OnSquadHqDestroyed(dead); }   // (2026-12-04) the squad stops respawning at the dead HQ's spot

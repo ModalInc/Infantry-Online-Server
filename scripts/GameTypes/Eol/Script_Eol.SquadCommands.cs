@@ -276,6 +276,9 @@ namespace InfServer.Script.GameType_Eol
         /// <summary>The spot this squad was told to defend ("@ home"), or null.</summary>
         public Helpers.ObjectState SquadDefendPoint(Team t, int now)
         {
+            Helpers.ObjectState supply = SupplyGuardPoint(t);   // (2026-12-09) the supply drop's mechs guard their crate
+            if (supply != null)
+                return supply;
             SquadDefend d;
             if (t == null || !_squadDefend.TryGetValue(t, out d))
                 return null;
