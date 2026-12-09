@@ -51,7 +51,7 @@ namespace InfServer.Script.GameType_Eol
         /// <summary>(2026-11-27, owner: "spawn dart bikes, 6 of them ... side by side ... stack them to the east from that") each row
         /// starts at this tile: 6 Darts, DartRowGapTiles apart, going east, all facing north.</summary>
         static readonly short[][] DartRows = { new short[] { 1241, 387 }, new short[] { 1172, 189 }, new short[] { 778, 13 },
-            new short[] { 72, 122 }, new short[] { 403, 98 }, new short[] { 70, 299 },
+            new short[] { 72, 122 }, new short[] { 417, 101 }, new short[] { 70, 299 },   // (2026-12-09 owner: the 403,98 row moved to 417,101)
             new short[] { 343, 454 }, new short[] { 650, 415 },
             new short[] { 1152, 759 }, new short[] { 800, 558 },   // (owner said 808,558 - moved 8 tiles west: the last two hit a wall)
             new short[] { 724, 722 }, new short[] { 790, 871 },
