@@ -140,6 +140,17 @@ namespace InfServer.Script.GameType_Eol
                 HoldPosition();
                 return false;
             }
+            // (2026-12-09) fighting in the D1 Arena: fight what it sees, else walk at the nearest enemy fighter (never its squad
+            // anchor / route outside - it can't get out of there)
+            if (_baseScript != null && !IsDead && _baseScript.IsKothArenaFighter(this))
+            {
+                int arenaNow = Environment.TickCount;
+                seekAndDestroy(arenaNow);
+                InLiveCombat = _target != null;
+                if (_target == null)
+                    _baseScript.KothArenaMove(this, arenaNow);
+                return base.poll();
+            }
             _bStrafe = false;
 
             //Dead? Do nothing

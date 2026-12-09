@@ -67,6 +67,50 @@ namespace InfServer.Script.GameType_Eol
 
         public bool IsKothArenaFighter(Bots.Bot b) { return _kothArenaLive && b != null && _kothArenaBots.Contains(b); }
 
+        /// <summary>A fighter with nothing in its sights: off to the nearest enemy fighter in the arena (its middle if none).</summary>
+        public void KothArenaMove(Bots.Bot b, int now)
+        {
+            try
+            {
+                if (b?._state == null)
+                    return;
+                Helpers.ObjectState best = null; double bestD = double.MaxValue;
+                foreach (InfServer.Game.Player p in _kothArenaPlayers)
+                    if (p != null && !p.IsDead && p._team != b._team && p._state != null && InKothArena(p._state.positionX, p._state.positionY))
+                    {
+                        double d = Helpers.distanceTo(b._state, p._state);
+                        if (d < bestD) { bestD = d; best = p._state; }
+                    }
+                foreach (Bots.Bot o in _kothArenaBots)
+                    if (o != null && o != b && !o.IsDead && !o.bCondemned && o._team != b._team && InKothArena(o._state))
+                    {
+                        double d = Helpers.distanceTo(b._state, o._state);
+                        if (d < bestD) { bestD = d; best = o._state; }
+                    }
+                Helpers.ObjectState goal = best != null
+                    ? new Helpers.ObjectState { positionX = best.positionX, positionY = best.positionY }
+                    : new Helpers.ObjectState { positionX = (short)((KothArenaX0 + KothArenaX1) * 8 + 8), positionY = (short)((KothArenaY0 + 30) * 16 + 8) };
+                if (Helpers.distanceTo(b._state, goal) < 60)
+                {
+                    b.HoldPosition();
+                    return;
+                }
+                if (WideLineClear(b._state.positionX, b._state.positionY, goal.positionX, goal.positionY))
+                {
+                    b.Navigation?.Clear();
+                    SteerStraight(b, goal.positionX, goal.positionY);
+                }
+                else
+                    b.ApplyNavigationApproach(goal, EolHqPatrol.MakeLineClearPendingSeek(b, () => goal), new BotNavigateOptions
+                    {
+                        RequeueMinMs = 1200,
+                        PathStartIndex = 0,
+                        Priority = PathPriority.Combat,
+                    });
+            }
+            catch (Exception ex) { SafeLog("koth arena move", ex); }
+        }
+
         /// <summary>Every half second: the warnings, the move into the arena, the fight's rules, and the arena kept empty.</summary>
         void PollKothArena(int now)
         {
@@ -259,8 +303,10 @@ namespace InfServer.Script.GameType_Eol
         /// <summary>A free spot in the players' dropship.</summary>
         Helpers.ObjectState KothArenaExitSpot()
         {
-            short cx = (short)((EolMap.BotSafeMinX + EolMap.BotSafeMaxX) / 2), cy = (short)((EolMap.BotSafeMinY + EolMap.BotSafeMaxY) / 2);
-            return findOpenWarpBot(_arena, cx, cy, 500) ?? new Helpers.ObjectState { positionX = cx, positionY = cy };
+            // (2026-12-09, owner: "make sure the spawn point in dropship is above near the helmet traders, so they dont spawn out
+            // straihgt away") the open floor under the north Helmet Trader (tiles 1657-1703 x 120-133), well away from the portal
+            short cx = 1680 * 16 + 8, cy = 127 * 16 + 8;
+            return findOpenWarpBot(_arena, cx, cy, 90) ?? new Helpers.ObjectState { positionX = cx, positionY = cy };
         }
 
         /// <summary>The round is over (a winner, no winner, or reset): everyone in the arena goes to the dropship.</summary>

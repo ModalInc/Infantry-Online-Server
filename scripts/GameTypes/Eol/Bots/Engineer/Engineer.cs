@@ -81,6 +81,12 @@ namespace InfServer.Script.GameType_Eol
                 HoldPosition();
                 return false;
             }
+            // (2026-12-09) fighting in the D1 Arena: walk at the nearest enemy fighter (never off home)
+            if (_baseScript != null && !IsDead && _baseScript.IsKothArenaFighter(this))
+            {
+                _baseScript.KothArenaMove(this, Environment.TickCount);
+                return base.poll();
+            }
 
             if (IsDead)
             {
