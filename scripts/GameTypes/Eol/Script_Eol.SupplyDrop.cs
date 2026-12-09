@@ -327,7 +327,8 @@ namespace InfServer.Script.GameType_Eol
             ItemInfo law = Itm(ItmExoLaw);
             WeaponController wl = new WeaponController(m._state, new WeaponController.WeaponSettings());
             if (law != null && wl.equip(law)) { wl.Owner = m; EolBotBrain.SetMiscWeapon(m, wl); }
-            m.SkillModeOverride = "veteran";
+            m.SkillModeOverride = "ace";   // (2026-12-09: was veteran - sharper, quicker on the trigger)
+            EolBotBrain.MakeTriggerHappy(m);   // (2026-12-09, owner: "trigger happy when they are locked on")
             m.ShowHealthToAll = true;   // (the mech's real HP on its label, like a player's vehicle)
             m.bRespawn = false;         // (destroyed: the pilot climbs out - OnSupplyMechLost)
             m.DamageImmuneUntilTick = NonZeroTick(now + 1500);
@@ -377,7 +378,8 @@ namespace InfServer.Script.GameType_Eol
                     finally { _arena.NextBotAlias = null; }
                     if (bot == null)
                         continue;
-                    bot.SkillModeOverride = "veteran";
+                    bot.SkillModeOverride = "ace";
+                    EolBotBrain.MakeTriggerHappy(bot);
                     ApplyHumanLoadout(bot, p.Cls, r.Team);
                     bot.bRespawn = false;   // (killed on foot = gone)
                     bot.DamageImmuneUntilTick = NonZeroTick(now + 800);
