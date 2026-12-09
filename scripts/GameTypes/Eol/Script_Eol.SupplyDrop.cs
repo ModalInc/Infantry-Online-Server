@@ -70,6 +70,36 @@ namespace InfServer.Script.GameType_Eol
             return new Helpers.ObjectState { positionX = _supplySpot.positionX, positionY = _supplySpot.positionY };
         }
 
+        /// <summary>(2026-12-09, owner: "if your shooting from a far the mech being hit goes to you to stop that and then goes
+        /// back to hte crate") a guard hit by someone goes after him - its guard spot is the shooter - for SupplyChaseMs after
+        /// the last hit, as long as he's within SupplyChaseRadius of the crate and alive; then back to the crate.</summary>
+        public Helpers.ObjectState SupplyGuardChaseSpot(Bots.Bot b, int now)
+        {
+            if (b == null || !IsSupplyGuardTeam(b._team) || _supplySpot == null)
+                return null;
+            if (b.LastHurtBy != null && now - b.LastHurtTick < 1500)
+            {
+                Helpers.ObjectState att = HurtByState(b);
+                object who = b.LastHurtBy;
+                Team wt = who is InfServer.Game.Player wp ? wp._team : who is Vehicle wv ? wv._team : null;
+                if (att != null && wt != b._team && Helpers.distanceTo(att, _supplySpot) <= SupplyChaseRadius)
+                    _supplyChase[b] = new KeyValuePair<object, int>(who, now + SupplyChaseMs);
+            }
+            KeyValuePair<object, int> c;
+            if (!_supplyChase.TryGetValue(b, out c))
+                return null;
+            Helpers.ObjectState at = c.Key is InfServer.Game.Player p ? (p.IsDead || p.IsSpectator ? null : p._state)
+                : c.Key is Vehicle v ? (v.IsDead || v.bCondemned ? null : v._state) : null;
+            if (now - c.Value >= 0 || at == null || Helpers.distanceTo(at, _supplySpot) > SupplyChaseRadius)
+            {
+                _supplyChase.Remove(b);
+                return null;   // (back to the crate)
+            }
+            return new Helpers.ObjectState { positionX = at.positionX, positionY = at.positionY };
+        }
+        readonly Dictionary<Bots.Bot, KeyValuePair<object, int>> _supplyChase = new Dictionary<Bots.Bot, KeyValuePair<object, int>>();
+        const int SupplyChaseMs = 15000, SupplyChaseRadius = 3000;
+
         public bool IsSupplyCrate(Vehicle v) { return v != null && v._type != null && v._type.Id == VehSupplyDrop; }
 
         void PollSupplyDrop(int now)
@@ -325,6 +355,7 @@ namespace InfServer.Script.GameType_Eol
                     EnqueueVehicleDespawn(g.Bot, force: true);
             _supplyGuards.Clear();
             _supplyPilots.Clear();
+            _supplyChase.Clear();
             _supplyCrate = null;
             _supplySpot = null;
             _supplyOpenedTick = 0;

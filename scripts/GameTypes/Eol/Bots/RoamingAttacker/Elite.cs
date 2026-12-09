@@ -165,7 +165,8 @@ namespace InfServer.Script.GameType_Eol
             // medic runs only count near the anchor - nothing pulls the squad off across the map any more.
             InfServer.Game.Player follow = _baseScript.SquadFollowTarget(_team, now);
             Helpers.ObjectState followWait = follow == null ? _baseScript.SquadFollowWaitSpot(_team, now) : null;
-            Helpers.ObjectState guard = follow == null && followWait == null ? _baseScript.SquadDefendPoint(_team, now) : null;
+            Helpers.ObjectState guard = follow == null && followWait == null
+                ? _baseScript.SupplyGuardChaseSpot(this, now) ?? _baseScript.SquadDefendPoint(_team, now) : null;   // (2026-12-09: a supply guard shot from afar goes after the shooter)
             Helpers.ObjectState anchor = follow != null ? follow._state : (followWait ?? guard);
             int leash = guard != null ? GuardLeash : FollowLeash;
             bool farBehind = anchor != null && Helpers.distanceTo(_state, anchor) > (follow != null ? FollowComeBack : leash + 150);
