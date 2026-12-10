@@ -29,6 +29,11 @@ namespace InfServer.Script.GameType_Eol
         const int BuildableKinds = 6;   // "mg here" ... "hq here"; the shield (kind 6) is remove-only
         const int BuildCooldownMs = 30 * 1000;   // (2026-11-17, owner: 30 s, was 2 min)
         const int BuildWorkMs = 3000;
+        /// <summary>(2026-12-10, owner: "if someone build a HQ with a bot i.a via hq here - then it takes a full 15 seconds with
+        /// animation showing") an HQ build takes 15 s of work on the spot, the wrench going the whole time.</summary>
+        const int BuildWorkHqMs = 15000;
+        const int BuildKindHq = 5;   // BuildWords[5] = "hq"
+        static int BuildWorkMsFor(BuildJob job) { return job.Target == null && job.Kind == BuildKindHq ? BuildWorkHqMs : BuildWorkMs; }
         const int BuildTravelTimeoutMs = 60000;
         const int BuildArriveRadius = 48;
 
@@ -717,9 +722,11 @@ namespace InfServer.Script.GameType_Eol
                 }
                 job.ArrivedAt = NonZeroTick(now);
                 try { b.Navigation?.Clear(); } catch { }
+                if (job.Target == null && job.Kind == BuildKindHq)
+                    p.sendMessage(0, "&Squad: building the HQ - 15 seconds.");
             }
             b.HoldPosition();
-            if (now - job.ArrivedAt < BuildWorkMs)
+            if (now - job.ArrivedAt < BuildWorkMsFor(job))
             {   // (3 s of work on the spot, the wrench going - on the turret when dismantling)
                 EngineerToolFx(b, job.Target, now);
                 return true;

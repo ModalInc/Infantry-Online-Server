@@ -29,20 +29,15 @@ namespace InfServer.Script.GameType_Eol
         static readonly ushort VehAtlas = 122, VehDart = 132;
         readonly List<FieldVehicle> _fieldVehicles = new List<FieldVehicle>
         {
-            new FieldVehicle { VehId = VehHarrierGvs,   TileX = 9,    TileY = 509, Name = "Harrier GV-s (cannon)" },
-            new FieldVehicle { VehId = VehHarrierGvs,   TileX = 1074, TileY = 852, Name = "Harrier GV-s (cannon)" },
-            new FieldVehicle { VehId = VehHarrierGvsA2, TileX = 1362, TileY = 393, Name = "Harrier GV-s A2 (grenade launcher)" },
-            new FieldVehicle { VehId = VehHarrierGvsA2, TileX = 730,  TileY = 15,  Name = "Harrier GV-s A2 (grenade launcher)" },
+            // (2026-12-10, owner: "remove the harrier spawns on the map. there should only be APC vehicles on the map") the 4 parked
+            // Harrier GV-s / GV-s A2 (9,509 / 1074,852 / 1362,393 / 730,15) are gone
             // (2026-11-28 owner) the Atlas at 767,144 is gone: the map already has Atlas spawns at 717,138 and in I9
             // (2026-11-30, owner: "spawn the apc in these locations ... and then spawn the slick at these locations ... and remove
             // all the k6 vehicles") parked Civilian APCs and Slicks for players (the K6 test row is gone)
             // (2026-12-06, owner: "remove all ATLAS, and remove all Slicks") the 4 parked Slicks and 4 parked Atlases are gone
-            new FieldVehicle { VehId = 810, TileX = 417, TileY = 405, Name = "Civilian APC" },
-            new FieldVehicle { VehId = 810, TileX = 991, TileY = 218, Name = "Civilian APC" },
-            new FieldVehicle { VehId = 810, TileX = 828, TileY = 628, Name = "Civilian APC" },   // (2026-12-03 owner) was 826,632
+            // (2026-12-10, owner: "remove all civilian APC spawn points") the 5 parked Civilian APCs (417,405 / 991,218 / 828,628 /
+            // 824,697 / 773,237) are gone - only the Dart rows are parked now
             // (2026-12-03, owner: "make a slick spawn at 814,697 ... and a APC next to it, to the right")
-            new FieldVehicle { VehId = 810, TileX = 824, TileY = 697, Name = "Civilian APC", Exact = true },   // (2026-12-03 owner: "stacked ... more space") exact tiles, 10 apart (a random open spot within 160 px put them on top of each other)
-            new FieldVehicle { VehId = 810, TileX = 773, TileY = 237, Name = "Civilian APC", Exact = true },   // (2026-12-06 owner: "add a APC spawn at 773,237" - by the new island)
             // (2026-12-04, owner: "the atlas spawns, if someone flew the plane up and jumped out, it spawns another one under it.
             // please fix it so only spawns once. and has the same respawn logic as harrier etc.") the 4 .lio Atlas hides
             // (Atlas1-4: no area, up to 4 in the level - a new one came as soon as the old one left) are gone; parked here
