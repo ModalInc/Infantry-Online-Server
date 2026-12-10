@@ -336,7 +336,7 @@ namespace InfServer.Script.GameType_Eol
             if (_target == null)
                 return;
 
-            ApplyNavigationApproach(_target._state, steerForPersuePlayer, new BotNavigateOptions
+            InfServer.Script.GameType_Eol.EolNav.Approach(this, _target._state, steerForPersuePlayer, new BotNavigateOptions
             {
                 RequeueMinMs = c_pathUpdateInterval,
                 PathStartIndex = 1,
@@ -349,7 +349,7 @@ namespace InfServer.Script.GameType_Eol
             if (veh == null)
                 return;
 
-            ApplyNavigationApproach(veh._state, iv => steerForPursueHostileVehicle(iv, veh), new BotNavigateOptions
+            InfServer.Script.GameType_Eol.EolNav.Approach(this, veh._state, iv => steerForPursueHostileVehicle(iv, veh), new BotNavigateOptions
             {
                 RequeueMinMs = c_pathUpdateInterval,
                 PathStartIndex = 1,

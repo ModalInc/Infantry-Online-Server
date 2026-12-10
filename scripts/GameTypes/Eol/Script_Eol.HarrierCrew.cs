@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 using InfServer.Bots;
@@ -467,7 +467,9 @@ namespace InfServer.Script.GameType_Eol
         /// <summary>(2026-11-27) a building floor (or walled-in pocket) - no place for a Harrier.</summary>
         bool HarrierSpotIndoors(short x, short y)
         {
-            return _arena.getTerrainID(x, y) == BuildingFloorTerrain || IsIndoors(x, y) || !IsOpenConnectedGround(x, y);
+            // (2026-12-10, owner: "the harrier spawns away on green physics ... its fine to be on green physics if its a harrier")
+            // green counts as open ground for a Harrier (it was 'indoors' on green: warped back to its route every 5 s)
+            return _arena.getTerrainID(x, y) == BuildingFloorTerrain || IsIndoors(x, y) || !IsOpenConnectedGround(x, y, 700, greenOk: true);
         }
 
         public bool IsHarrierCrewTeam(Team t) { return t != null && HarrierCrewEnabled && (t == botTeam6 || (EolMap.OpenWorld && (t == botTeamHarrier2 || t == botTeamHarrier3 || t == botTeamHarrier4))); }

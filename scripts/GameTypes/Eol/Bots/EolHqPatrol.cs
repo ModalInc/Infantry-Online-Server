@@ -906,7 +906,7 @@ namespace InfServer.Script.GameType_Eol
                 s.TrackedNavAimY = aim.positionY;
             }
 
-            bot.ApplyNavigationApproach(aim, pending, new BotNavigateOptions
+            InfServer.Script.GameType_Eol.EolNav.Approach(bot, aim, pending, new BotNavigateOptions
             {
                 ForceRequeue = force,
                 RequeueMinMs = 1600,

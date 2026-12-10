@@ -208,7 +208,7 @@ namespace InfServer.Script.GameType_Eol
                 // Have a usable route and goal has not drifted — ride it; local fallback covers pending gaps.
                 if (hasPath && !force)
                 {
-                    bot.ApplyNavigationApproach(dest, fallback, new BotNavigateOptions
+                    InfServer.Script.GameType_Eol.EolNav.Approach(bot, dest, fallback, new BotNavigateOptions
                     {
                         RequeueMinMs = CombatPathRequeueMinMs,
                         PathStartIndex = 0,
@@ -225,7 +225,7 @@ namespace InfServer.Script.GameType_Eol
                     return true;
                 }
 
-                bot.ApplyNavigationApproach(dest, fallback, new BotNavigateOptions
+                InfServer.Script.GameType_Eol.EolNav.Approach(bot, dest, fallback, new BotNavigateOptions
                 {
                     RequeueMinMs = CombatPathRequeueMinMs,
                     PathStartIndex = 0,
@@ -308,7 +308,7 @@ namespace InfServer.Script.GameType_Eol
                     return;
                 }
 
-                bot.ApplyNavigationApproach(dest, pursueFallback, new BotNavigateOptions
+                InfServer.Script.GameType_Eol.EolNav.Approach(bot, dest, pursueFallback, new BotNavigateOptions
                 {
                     RequeueMinMs = CombatPathRequeueMinMs,
                     PathStartIndex = 0,

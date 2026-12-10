@@ -834,7 +834,7 @@ namespace InfServer.Script.GameType_Eol
                 if (WideLineClear(b._state.positionX, b._state.positionY, post.positionX, post.positionY))
                     SteerStraight(b, post.positionX, post.positionY);
                 else
-                    b.ApplyNavigationApproach(post, EolHqPatrol.MakeLineClearPendingSeek(b, () => post), new BotNavigateOptions
+                    InfServer.Script.GameType_Eol.EolNav.Approach(b, post, EolHqPatrol.MakeLineClearPendingSeek(b, () => post), new BotNavigateOptions
                     {
                         RequeueMinMs = 1500,
                         PathStartIndex = 0,
@@ -1029,7 +1029,7 @@ namespace InfServer.Script.GameType_Eol
             if (!SwarmGuard(b, now))
             {   // (no posts: straight for the Queen)
                 Helpers.ObjectState q = new Helpers.ObjectState { positionX = _swarmNest._state.positionX, positionY = _swarmNest._state.positionY };
-                b.ApplyNavigationApproach(q, EolHqPatrol.MakeLineClearPendingSeek(b, () => q), new BotNavigateOptions
+                InfServer.Script.GameType_Eol.EolNav.Approach(b, q, EolHqPatrol.MakeLineClearPendingSeek(b, () => q), new BotNavigateOptions
                 {
                     RequeueMinMs = 1500,
                     PathStartIndex = 0,

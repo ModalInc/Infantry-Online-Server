@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 using InfServer.Bots;
@@ -184,7 +184,14 @@ namespace InfServer.Script.GameType_Eol
         /// 2026-11-14: a squad spawned inside an all-red building in Q3). Flood-fills walkable tiles from the spot;
         /// it has to reach <paramref name="needTiles"/> tiles (a big area) before it counts as open.
         /// </summary>
-        public bool IsOpenConnectedGround(short x, short y, int needTiles = 700)
+        /// <summary>(2026-12-10) Green physics (16 high): foot bots never walk on it, a Harrier hovers over it.</summary>
+        static bool IsGreenPhysics(LvlInfo lvl, LvlInfo.Tile t)
+        {
+            int p = t.Physics;
+            return p != 0 && lvl.PhysicsLow[p] == 0 && lvl.PhysicsHigh[p] > 0 && lvl.PhysicsHigh[p] <= 16;
+        }
+
+        public bool IsOpenConnectedGround(short x, short y, int needTiles = 700, bool greenOk = false)
         {
             LvlInfo lvl = _arena?._server?._assets?.Level;
             if (lvl == null)
@@ -196,7 +203,7 @@ namespace InfServer.Script.GameType_Eol
             HashSet<int> seen = new HashSet<int>();
             Queue<int> q = new Queue<int>();
             int start = sy * w + sx;
-            if (_arena.getTile(x, y).Blocked)
+            if (_arena.getTile(x, y).Blocked && !(greenOk && IsGreenPhysics(lvl, _arena.getTile(x, y))))
                 return false;
             seen.Add(start);
             q.Enqueue(start);
@@ -214,8 +221,9 @@ namespace InfServer.Script.GameType_Eol
                     int n = ny * w + nx;
                     if (seen.Contains(n))
                         continue;
-                    if (BotCombat.IsGroundWall(lvl, _arena.getTile((short)(nx * 16 + 8), (short)(ny * 16 + 8))))
-                        continue;   // (walk under overhead / light-blue physics)
+                    LvlInfo.Tile nt = _arena.getTile((short)(nx * 16 + 8), (short)(ny * 16 + 8));
+                    if (BotCombat.IsGroundWall(lvl, nt) && !(greenOk && IsGreenPhysics(lvl, nt)))
+                        continue;   // (walk under overhead / light-blue physics; a Harrier hovers over green)
                     if (_eol != null && !_eol.IsInAnyActiveSector((short)(nx * 16 + 8), (short)(ny * 16 + 8)))
                         continue;   // the toxic zone isn't "open ground" to escape into
                     seen.Add(n);

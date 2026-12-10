@@ -101,7 +101,7 @@ namespace InfServer.Script.GameType_Eol
                     SteerStraight(b, goal.positionX, goal.positionY);
                 }
                 else
-                    b.ApplyNavigationApproach(goal, EolHqPatrol.MakeLineClearPendingSeek(b, () => goal), new BotNavigateOptions
+                    InfServer.Script.GameType_Eol.EolNav.Approach(b, goal, EolHqPatrol.MakeLineClearPendingSeek(b, () => goal), new BotNavigateOptions
                     {
                         RequeueMinMs = 1200,
                         PathStartIndex = 0,
