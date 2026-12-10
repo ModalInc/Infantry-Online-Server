@@ -196,7 +196,7 @@ namespace InfServer.Script.GameType_Eol
                 if (_tickLastApproachPath == 0 || now - _tickLastApproachPath >= ApproachPathRequeueMs)
                 {
                     _tickLastApproachPath = now;
-                    ApplyNavigationApproach(_nextRet._state, steerForFollowTurret);
+                    InfServer.Script.GameType_Eol.EolNav.Approach(this, _nextRet._state, steerForFollowTurret);
                 }
                 else
                     FollowNavigationPath(steerForFollowTurret);
@@ -279,7 +279,7 @@ namespace InfServer.Script.GameType_Eol
             if (_tickLastCircuitPath == 0 || now - _tickLastCircuitPath >= CircuitPathRequeueMs)
             {
                 _tickLastCircuitPath = now;
-                ApplyNavigationApproach(stop._state, steerForCircuit);
+                InfServer.Script.GameType_Eol.EolNav.Approach(this, stop._state, steerForCircuit);
             }
             else
                 FollowNavigationPath(steerForCircuit);

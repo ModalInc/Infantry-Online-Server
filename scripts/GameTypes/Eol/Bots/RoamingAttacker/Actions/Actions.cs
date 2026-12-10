@@ -76,7 +76,7 @@ namespace InfServer.Script.GameType_Eol
                 bool force = now - _tickTankFightNav > 1500;
                 if (force) _tickTankFightNav = now;
                 Helpers.ObjectState to = new Helpers.ObjectState { positionX = target.positionX, positionY = target.positionY };
-                ApplyNavigationApproach(to, EolHqPatrol.MakeLineClearPendingSeek(this, () => to), new BotNavigateOptions
+                InfServer.Script.GameType_Eol.EolNav.Approach(this, to, EolHqPatrol.MakeLineClearPendingSeek(this, () => to), new BotNavigateOptions
                 {
                     RequeueMinMs = 1200,
                     PathStartIndex = 0,
@@ -116,7 +116,7 @@ namespace InfServer.Script.GameType_Eol
                 bool force = now - _tickTankFightNav > 1500;
                 if (force) _tickTankFightNav = now;
                 Helpers.ObjectState to = new Helpers.ObjectState { positionX = target.positionX, positionY = target.positionY };
-                ApplyNavigationApproach(to, EolHqPatrol.MakeLineClearPendingSeek(this, () => to), new BotNavigateOptions
+                InfServer.Script.GameType_Eol.EolNav.Approach(this, to, EolHqPatrol.MakeLineClearPendingSeek(this, () => to), new BotNavigateOptions
                 {
                     RequeueMinMs = 1200,
                     PathStartIndex = 0,
@@ -161,7 +161,7 @@ namespace InfServer.Script.GameType_Eol
                 if (_baseScript.TryGetBountyHunterLastKnown(out lx, out ly))
                 {
                     Helpers.ObjectState last = new Helpers.ObjectState { positionX = lx, positionY = ly };
-                    ApplyNavigationApproach(last, steerForPersuePlayer, new BotNavigateOptions
+                    InfServer.Script.GameType_Eol.EolNav.Approach(this, last, steerForPersuePlayer, new BotNavigateOptions
                     {
                         RequeueMinMs = EolBotPhysicsUtil.PathRequeueMinMsRoamGrunt,
                         PathStartIndex = 1,

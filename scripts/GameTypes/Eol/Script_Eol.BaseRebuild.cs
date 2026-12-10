@@ -122,7 +122,7 @@ namespace InfServer.Script.GameType_Eol
                     if (dist < 260 && WideLineClear(e._state.positionX, e._state.positionY, slot.X, slot.Y))
                         SteerStraight(e, slot.X, slot.Y);
                     else
-                        e.ApplyNavigationApproach(spot, EolHqPatrol.MakeLineClearPendingSeek(e, () => spot), new BotNavigateOptions
+                        InfServer.Script.GameType_Eol.EolNav.Approach(e, spot, EolHqPatrol.MakeLineClearPendingSeek(e, () => spot), new BotNavigateOptions
                         {
                             RequeueMinMs = 900,
                             PathStartIndex = 0,

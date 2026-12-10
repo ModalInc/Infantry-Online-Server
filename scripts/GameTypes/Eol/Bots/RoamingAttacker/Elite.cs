@@ -79,7 +79,7 @@ namespace InfServer.Script.GameType_Eol
             InLiveCombat = false;
             bool force = now - _tickEliteNav > 2500;
             if (force) _tickEliteNav = now;
-            ApplyNavigationApproach(portal, EolHqPatrol.MakeLineClearPendingSeek(this, () => portal), new BotNavigateOptions
+            InfServer.Script.GameType_Eol.EolNav.Approach(this, portal, EolHqPatrol.MakeLineClearPendingSeek(this, () => portal), new BotNavigateOptions
             {
                 RequeueMinMs = 1200,
                 PathStartIndex = 0,
@@ -111,7 +111,7 @@ namespace InfServer.Script.GameType_Eol
                 ClearActivePlayerTarget();
                 bool forceSt = now - _tickEliteNav > 2000;
                 if (forceSt) _tickEliteNav = now;
-                ApplyNavigationApproach(stolenTo, EolHqPatrol.MakeLineClearPendingSeek(this, () => stolenTo), new BotNavigateOptions
+                InfServer.Script.GameType_Eol.EolNav.Approach(this, stolenTo, EolHqPatrol.MakeLineClearPendingSeek(this, () => stolenTo), new BotNavigateOptions
                 {
                     RequeueMinMs = 1200,
                     PathStartIndex = 0,
@@ -145,7 +145,7 @@ namespace InfServer.Script.GameType_Eol
                 {
                     bool forceCall = now - _tickEliteNav > 1200;
                     if (forceCall) _tickEliteNav = now;
-                    ApplyNavigationApproach(call, EolHqPatrol.MakeLineClearPendingSeek(this, () => call), new BotNavigateOptions
+                    InfServer.Script.GameType_Eol.EolNav.Approach(this, call, EolHqPatrol.MakeLineClearPendingSeek(this, () => call), new BotNavigateOptions
                     {
                         RequeueMinMs = 800,
                         PathStartIndex = 0,
@@ -190,7 +190,7 @@ namespace InfServer.Script.GameType_Eol
                 }
                 bool forceU = now - _tickEliteNav > 1500;
                 if (forceU) _tickEliteNav = now;
-                ApplyNavigationApproach(unstick, EolHqPatrol.MakeLineClearPendingSeek(this, () => unstick), new BotNavigateOptions
+                InfServer.Script.GameType_Eol.EolNav.Approach(this, unstick, EolHqPatrol.MakeLineClearPendingSeek(this, () => unstick), new BotNavigateOptions
                 {
                     RequeueMinMs = 800,
                     PathStartIndex = 0,
@@ -213,7 +213,7 @@ namespace InfServer.Script.GameType_Eol
                     {
                         bool forceOn = now - _tickEliteNav > 1500;
                         if (forceOn) _tickEliteNav = now;
-                        ApplyNavigationApproach(onward, EolHqPatrol.MakeLineClearPendingSeek(this, () => onward), new BotNavigateOptions
+                        InfServer.Script.GameType_Eol.EolNav.Approach(this, onward, EolHqPatrol.MakeLineClearPendingSeek(this, () => onward), new BotNavigateOptions
                         {
                             RequeueMinMs = 1000,
                             PathStartIndex = 0,
@@ -249,7 +249,7 @@ namespace InfServer.Script.GameType_Eol
                 {
                     bool forceFight = now - _tickEliteNav > 1200;
                     if (forceFight) _tickEliteNav = now;
-                    ApplyNavigationApproach(fight, EolHqPatrol.MakeLineClearPendingSeek(this, () => fight), new BotNavigateOptions
+                    InfServer.Script.GameType_Eol.EolNav.Approach(this, fight, EolHqPatrol.MakeLineClearPendingSeek(this, () => fight), new BotNavigateOptions
                     {
                         RequeueMinMs = 800,
                         PathStartIndex = 0,
@@ -277,7 +277,7 @@ namespace InfServer.Script.GameType_Eol
             {
                 bool forceMed = now - _tickEliteNav > 1500;
                 if (forceMed) _tickEliteNav = now;
-                ApplyNavigationApproach(med, EolHqPatrol.MakeLineClearPendingSeek(this, () => med), new BotNavigateOptions
+                InfServer.Script.GameType_Eol.EolNav.Approach(this, med, EolHqPatrol.MakeLineClearPendingSeek(this, () => med), new BotNavigateOptions
                 {
                     RequeueMinMs = 900,
                     PathStartIndex = 0,
@@ -317,7 +317,7 @@ namespace InfServer.Script.GameType_Eol
                 {
                     bool forceRoute = now - _tickEliteNav > 3000;
                     if (forceRoute) _tickEliteNav = now;
-                    ApplyNavigationApproach(route, EolHqPatrol.MakeLineClearPendingSeek(this, () => route), new BotNavigateOptions
+                    InfServer.Script.GameType_Eol.EolNav.Approach(this, route, EolHqPatrol.MakeLineClearPendingSeek(this, () => route), new BotNavigateOptions
                     {
                         RequeueMinMs = 1200,
                         PathStartIndex = 0,
@@ -361,7 +361,7 @@ namespace InfServer.Script.GameType_Eol
                     {
                         bool forceF = now - _tickEliteNav > 900;
                         if (forceF) _tickEliteNav = now;
-                        ApplyNavigationApproach(fdest, EolHqPatrol.MakeLineClearPendingSeek(this, () => fdest), new BotNavigateOptions
+                        InfServer.Script.GameType_Eol.EolNav.Approach(this, fdest, EolHqPatrol.MakeLineClearPendingSeek(this, () => fdest), new BotNavigateOptions
                         {
                             RequeueMinMs = 600,
                             PathStartIndex = 0,
@@ -382,7 +382,7 @@ namespace InfServer.Script.GameType_Eol
                 {
                     bool forceW = now - _tickEliteNav > 2000;
                     if (forceW) _tickEliteNav = now;
-                    ApplyNavigationApproach(followWait, EolHqPatrol.MakeLineClearPendingSeek(this, () => followWait), new BotNavigateOptions
+                    InfServer.Script.GameType_Eol.EolNav.Approach(this, followWait, EolHqPatrol.MakeLineClearPendingSeek(this, () => followWait), new BotNavigateOptions
                     {
                         RequeueMinMs = 1200,
                         PathStartIndex = 0,
@@ -404,7 +404,7 @@ namespace InfServer.Script.GameType_Eol
                 {
                     bool forceHold = now - _tickEliteNav > 2500;
                     if (forceHold) _tickEliteNav = now;
-                    ApplyNavigationApproach(hold, EolHqPatrol.MakeLineClearPendingSeek(this, () => hold), new BotNavigateOptions
+                    InfServer.Script.GameType_Eol.EolNav.Approach(this, hold, EolHqPatrol.MakeLineClearPendingSeek(this, () => hold), new BotNavigateOptions
                     {
                         RequeueMinMs = 1500,
                         PathStartIndex = 0,
@@ -438,7 +438,7 @@ namespace InfServer.Script.GameType_Eol
                 {
                     bool forceR = now - _tickEliteNav > 3000;
                     if (forceR) _tickEliteNav = now;
-                    ApplyNavigationApproach(raidGoal, EolHqPatrol.MakeLineClearPendingSeek(this, () => raidGoal), new BotNavigateOptions
+                    InfServer.Script.GameType_Eol.EolNav.Approach(this, raidGoal, EolHqPatrol.MakeLineClearPendingSeek(this, () => raidGoal), new BotNavigateOptions
                     {
                         RequeueMinMs = 1500,
                         PathStartIndex = 0,
@@ -462,7 +462,7 @@ namespace InfServer.Script.GameType_Eol
                     {
                         bool force = now - _tickEliteNav > 3000;
                         if (force) _tickEliteNav = now;
-                        ApplyNavigationApproach(hq, EolHqPatrol.MakeLineClearPendingSeek(this, () => hq), new BotNavigateOptions
+                        InfServer.Script.GameType_Eol.EolNav.Approach(this, hq, EolHqPatrol.MakeLineClearPendingSeek(this, () => hq), new BotNavigateOptions
                         {
                             RequeueMinMs = 1500,
                             PathStartIndex = 0,
@@ -490,7 +490,7 @@ namespace InfServer.Script.GameType_Eol
                 if (ldx * ldx + ldy * ldy > 220.0 * 220.0)
                 {
                     Helpers.ObjectState toLeader = new Helpers.ObjectState { positionX = leader._state.positionX, positionY = leader._state.positionY };
-                    ApplyNavigationApproach(toLeader, EolHqPatrol.MakeLineClearPendingSeek(this, () => toLeader), new BotNavigateOptions
+                    InfServer.Script.GameType_Eol.EolNav.Approach(this, toLeader, EolHqPatrol.MakeLineClearPendingSeek(this, () => toLeader), new BotNavigateOptions
                     {
                         RequeueMinMs = 1200,
                         PathStartIndex = 0,
@@ -522,7 +522,7 @@ namespace InfServer.Script.GameType_Eol
                 Helpers.ObjectState dest = new Helpers.ObjectState { positionX = sx, positionY = sy };
                 bool force = now - _tickEliteNav > 2500;
                 if (force) _tickEliteNav = now;
-                ApplyNavigationApproach(dest, EolHqPatrol.MakeLineClearPendingSeek(this, () => dest), new BotNavigateOptions
+                InfServer.Script.GameType_Eol.EolNav.Approach(this, dest, EolHqPatrol.MakeLineClearPendingSeek(this, () => dest), new BotNavigateOptions
                 {
                     RequeueMinMs = 1500,
                     PathStartIndex = 0,
@@ -602,7 +602,7 @@ namespace InfServer.Script.GameType_Eol
             if (_drift != null)
             {
                 Helpers.ObjectState d = _drift;
-                ApplyNavigationApproach(d, EolHqPatrol.MakeLineClearPendingSeek(this, () => d), new BotNavigateOptions
+                InfServer.Script.GameType_Eol.EolNav.Approach(this, d, EolHqPatrol.MakeLineClearPendingSeek(this, () => d), new BotNavigateOptions
                 {
                     RequeueMinMs = 1200,
                     PathStartIndex = 0,

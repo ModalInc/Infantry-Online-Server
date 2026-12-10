@@ -450,7 +450,7 @@ namespace InfServer.Script.GameType_Eol
             else
             {
                 Helpers.ObjectState to = new Helpers.ObjectState { positionX = mark._state.positionX, positionY = mark._state.positionY };
-                ApplyNavigationApproach(to, steerForPersuePlayer, new BotNavigateOptions
+                InfServer.Script.GameType_Eol.EolNav.Approach(this, to, steerForPersuePlayer, new BotNavigateOptions
                 {
                     RequeueMinMs = 1500,
                     PathStartIndex = 1,
@@ -467,7 +467,7 @@ namespace InfServer.Script.GameType_Eol
             if (_target == null)
                 return;
 
-            ApplyNavigationApproach(_target._state, steerForPersuePlayer, new BotNavigateOptions
+            InfServer.Script.GameType_Eol.EolNav.Approach(this, _target._state, steerForPersuePlayer, new BotNavigateOptions
             {
                 RequeueMinMs = EolBotPhysicsUtil.PathRequeueMinMsRoamGrunt,
                 PathStartIndex = 1,
@@ -480,7 +480,7 @@ namespace InfServer.Script.GameType_Eol
             if (veh == null)
                 return;
 
-            ApplyNavigationApproach(veh._state, iv => steerForPursueHostileVehicle(iv, veh), new BotNavigateOptions
+            InfServer.Script.GameType_Eol.EolNav.Approach(this, veh._state, iv => steerForPursueHostileVehicle(iv, veh), new BotNavigateOptions
             {
                 RequeueMinMs = EolBotPhysicsUtil.PathRequeueMinMsRoamGrunt,
                 PathStartIndex = 1,

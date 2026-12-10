@@ -677,7 +677,7 @@ namespace InfServer.Script.GameType_Eol
             int land = ArtyLandingRaw(c.Rider);
             if (dist > land * 0.9)
             {   // too far: drive towards it on a path
-                d.ApplyNavigationApproach(t, EolHqPatrol.MakeLineClearPendingSeek(d, () => t), new BotNavigateOptions
+                InfServer.Script.GameType_Eol.EolNav.Approach(d, t, EolHqPatrol.MakeLineClearPendingSeek(d, () => t), new BotNavigateOptions
                 {
                     RequeueMinMs = 1500,
                     PathStartIndex = 0,
@@ -692,7 +692,7 @@ namespace InfServer.Script.GameType_Eol
                 if (WideLineClearFor(d, away))
                     SteerStraight(d, away.positionX, away.positionY);
                 else
-                    d.ApplyNavigationApproach(away, EolHqPatrol.MakeLineClearPendingSeek(d, () => away), new BotNavigateOptions
+                    InfServer.Script.GameType_Eol.EolNav.Approach(d, away, EolHqPatrol.MakeLineClearPendingSeek(d, () => away), new BotNavigateOptions
                     {
                         RequeueMinMs = 1500,
                         PathStartIndex = 0,

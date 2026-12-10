@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.Collections.Generic;
 using System.Reflection;
@@ -774,6 +774,8 @@ namespace InfServer.Script.GameType_Eol
             foreach (int harrierSeat in new[] { 121, 512, 126, 515 })   // GV-s, GV-s Turret, GV-s A2, GV-s A2 Turret
                 ScriptArena.TransportOnlyVehicles.Add(harrierSeat);
             ApplyEolRouteBands(EolRouteFull, EolRouteMid, EolRouteFar);
+            // (2026-12-10, owner) the bots' road network, built from whatever map is loaded (a new compile is picked up on restart)
+            EolRoads.BuildAsync(_arena._server._assets.Level);
             // (2026-11-30) local diagnostics only: a file explosion_diag.on next to the server logs every SBD1500 (1518) and
             // Disruptor (1434) blast per vehicle it reaches ("[blast]" in the server log). Never present live.
             if (System.IO.File.Exists("explosion_diag.on"))
@@ -2105,6 +2107,7 @@ namespace InfServer.Script.GameType_Eol
             if (_arena.ClassesModule != null)
                 _arena.ClassesModule = null;
             PollArtilleryShields();   // (2026-12-08) dress new Artillery Shields with their four cages
+            PollBotRoadRescue(now);   // (2026-12-10) foot bots in a walled-off pocket / inside a wall: back on the road
 
             if (PollEmptyArena(now))
                 return true;
@@ -6815,6 +6818,21 @@ namespace InfServer.Script.GameType_Eol
         [Scripts.Event("Bot.Death")]
         public bool botDeath(Bots.Bot dead, InfServer.Game.Player killer, int weaponID)
         {
+            // (2026-12-10, owner: "sometimes kill logs show up but no reward") a server-side death (no killer passed in) is
+            // named in the killfeed after whoever hurt the bot last (ArenaBotDeathQueue.KillerNameFor) - so it said "killed by
+            // <player>" but paid nobody. Credit that same enemy player, unless a bot did the killing (the feed names it then).
+            Bots.Bot killerBot = null;
+            if (killer == null && dead != null)
+            {
+                _arena.TryTakeLastBotDamager(dead, out killerBot);
+                if (killerBot == null && dead.LastHurtBy is InfServer.Game.Player hurtBy && hurtBy._arena == _arena
+                    && !hurtBy.IsSpectator && hurtBy._team != null && hurtBy._team != dead._team)
+                {
+                    killer = hurtBy;
+                    Log.write(TLog.Normal, "[Eol] kill credit: {0} died with no killer passed in - paid to {1} (last hurt it)", BotNameModule.GetDisplayName(dead), hurtBy._alias);
+                }
+            }
+
             // Rewards + death counter first so MaxDeaths / alien wave slots see the updated count.
             // (2026-11-17) the moving Alien Queen: her death ends the swarm and pays its reward (no bot-kill reward on top)
             bool queenDied = dead != null && IsSwarmNest(dead);
@@ -6827,10 +6845,6 @@ namespace InfServer.Script.GameType_Eol
                 calculateBotKillRewards(dead, killer);
                 OnPlayerKilledBot(killer, dead);
             }
-
-            Bots.Bot killerBot = null;
-            if (killer == null && dead != null)
-                _arena.TryTakeLastBotDamager(dead, out killerBot);
 
             if (dead != null && !vehicleLost)   // (only the vehicle died: no death for the rider)
             {

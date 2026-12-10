@@ -232,7 +232,7 @@ namespace InfServer.Script.GameType_Eol
                     if (dist < 260 && WideLineClear(b._state.positionX, b._state.positionY, job.X, job.Y))
                         SteerStraight(b, job.X, job.Y);
                     else
-                        b.ApplyNavigationApproach(spot, EolHqPatrol.MakeLineClearPendingSeek(b, () => new Helpers.ObjectState { positionX = t._state.positionX, positionY = t._state.positionY }), new BotNavigateOptions
+                        InfServer.Script.GameType_Eol.EolNav.Approach(b, spot, EolHqPatrol.MakeLineClearPendingSeek(b, () => new Helpers.ObjectState { positionX = t._state.positionX, positionY = t._state.positionY }), new BotNavigateOptions
                         {
                             RequeueMinMs = 900,
                             PathStartIndex = 0,
@@ -642,7 +642,7 @@ namespace InfServer.Script.GameType_Eol
             Helpers.ObjectState at = new Helpers.ObjectState { positionX = best._state.positionX, positionY = best._state.positionY };
             if (Helpers.distanceTo(b._state, at) > EngineerRepairReach)
             {
-                b.ApplyNavigationApproach(at, EolHqPatrol.MakeLineClearPendingSeek(b, () => at), new BotNavigateOptions
+                InfServer.Script.GameType_Eol.EolNav.Approach(b, at, EolHqPatrol.MakeLineClearPendingSeek(b, () => at), new BotNavigateOptions
                 {
                     RequeueMinMs = 1200,
                     PathStartIndex = 0,
@@ -712,7 +712,7 @@ namespace InfServer.Script.GameType_Eol
                     if (dist < 260 && WideLineClear(b._state.positionX, b._state.positionY, job.X, job.Y))
                         SteerStraight(b, job.X, job.Y);
                     else
-                        b.ApplyNavigationApproach(spot, EolHqPatrol.MakeLineClearPendingSeek(b, () => spot), new BotNavigateOptions
+                        InfServer.Script.GameType_Eol.EolNav.Approach(b, spot, EolHqPatrol.MakeLineClearPendingSeek(b, () => spot), new BotNavigateOptions
                         {
                             RequeueMinMs = 900,
                             PathStartIndex = 0,

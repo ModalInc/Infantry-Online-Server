@@ -61,7 +61,7 @@ namespace InfServer.Script.GameType_Eol
             else
             {
                 Helpers.ObjectState to = new Helpers.ObjectState { positionX = mark._state.positionX, positionY = mark._state.positionY };
-                ApplyNavigationApproach(to, steerForPersuePlayer, new BotNavigateOptions
+                InfServer.Script.GameType_Eol.EolNav.Approach(this, to, steerForPersuePlayer, new BotNavigateOptions
                 {
                     RequeueMinMs = 1500,
                     PathStartIndex = 1,
@@ -103,7 +103,7 @@ namespace InfServer.Script.GameType_Eol
                 if (_baseScript.TryGetBountyHunterLastKnown(out lx, out ly))
                 {
                     Helpers.ObjectState last = new Helpers.ObjectState { positionX = lx, positionY = ly };
-                    ApplyNavigationApproach(last, steerForPersuePlayer, new BotNavigateOptions
+                    InfServer.Script.GameType_Eol.EolNav.Approach(this, last, steerForPersuePlayer, new BotNavigateOptions
                     {
                         RequeueMinMs = EolBotPhysicsUtil.PathRequeueMinMsRoamCaptain,
                         PathStartIndex = 1,
@@ -291,7 +291,7 @@ namespace InfServer.Script.GameType_Eol
                         return;
                     }
 
-                    ApplyNavigationApproach(_targetPoint, null, new BotNavigateOptions
+                    InfServer.Script.GameType_Eol.EolNav.Approach(this, _targetPoint, null, new BotNavigateOptions
                     {
                         RequeueMinMs = EolBotPhysicsUtil.PathRequeueMinMsRoamCaptain,
                         PathStartIndex = 0,

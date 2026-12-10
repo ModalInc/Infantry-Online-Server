@@ -33,6 +33,8 @@ namespace InfServer.Script.GameType_Eol
         public int CommitMs;
         /// <summary>Preferred fighting distance as a share of its weapon range.</summary>
         public double RangeFrac;
+        /// <summary>(2026-12-10) Preferred fighting distance in raw px (guns), like the owner's ~90-190.</summary>
+        public int PrefRaw = 150;
         /// <summary>Strafe direction holds this long before it changes (random within the range).</summary>
         public int FlipMinMs, FlipMaxMs;
         /// <summary>How hard it strafes (0.6 lazy … 1.0 constant juking).</summary>
@@ -64,8 +66,13 @@ namespace InfServer.Script.GameType_Eol
             p.ReactMs = 180 + r.Next(470);                      // 0.18-0.65 s
             p.CommitMs = 2500 + r.Next(3500);                   // 2.5-6 s
             p.RangeFrac = 0.45 + r.NextDouble() * 0.40;         // 45-85 % of weapon range
-            p.FlipMinMs = 800 + r.Next(700);
-            p.FlipMaxMs = p.FlipMinMs + 1200 + r.Next(1800);
+            // (2026-12-10, owner's fights: ~116 px, 65-190) fights up close: its own preferred distance 90-190 px (capped by reach)
+            p.PrefRaw = 90 + r.Next(101);
+            // (2026-12-10, owner: "make them more life like") jukes like a player: a side-step every 0.45-2.2 s (was 0.8-4.5 s
+            // - measured: under 1 sharp direction change a minute), varied in strength, now and then a short plant to shoot
+            // (2026-12-10, owner's fights: a side switch every ~2.1 s, mostly 0.8-4.6 s) the same rhythm
+            p.FlipMinMs = 700 + r.Next(200);
+            p.FlipMaxMs = 3400 + r.Next(800);
             p.StrafePower = (float)(0.60 + r.NextDouble() * 0.40);
             p.ChaseEagerness = 0.5 + r.NextDouble() * 0.5;
             p.HelpRange = 700 + r.Next(700);
@@ -123,6 +130,19 @@ namespace InfServer.Script.GameType_Eol
             public Random R;
             public float StrafeSign = 1f;
             public int NextFlip;
+            // (2026-12-10) life-like fighting: each side-step its own strength, the odd short plant; human aim (see HumanAim)
+            public float StrafeMul = 1f;
+            public int JukePlantUntil;
+            public object AimTarget;
+            public int AimSince, AimErrNext;
+            public double AimErrDeg;
+            // (2026-12-10) spacing in fights: the nearest teammate's distance last check
+            public double LastAllyGap;
+            public int AllyGapTick;
+            // (2026-12-10) out-of-reach target switch; choke-point escape
+            public int OutOfReachSince;
+            public Helpers.ObjectState ChokeSpot;
+            public int ChokeUntil, ChokeCheckTick;
             public object Committed;
             public int CommitUntil;
             public int ReactUntil;
@@ -521,12 +541,28 @@ namespace InfServer.Script.GameType_Eol
         static readonly ConditionalWeakTable<Bot, Mind> Minds = new ConditionalWeakTable<Bot, Mind>();
         static readonly List<WeakReference<Bot>> Known = new List<WeakReference<Bot>>();
 
+        /// <summary>(2026-12-10) One line on what this bot's brain is doing - for the clump report.</summary>
+        public static string Describe(Bot b)
+        {
+            Mind m;
+            if (b == null || !Minds.TryGetValue(b, out m) || m == null) return "no brain";
+            object t = m.Committed ?? m.HuntTarget;
+            if (t == null) return "idle";
+            Helpers.ObjectState ts = StateOf(t);
+            string who = t is Player tp ? "player " + tp._alias : t is Bot tb ? "bot " + InfServer.Game.Modules.BotNameModule.GetDisplayName(tb) + (tb._team == b._team ? " (SAME TEAM)" : "") : t.GetType().Name;
+            return string.Format("{0} {1} d={2:0}", m.Committed != null ? "fighting" : "hunting", who, ts != null ? Helpers.distanceTo(b._state, ts) : -1);
+        }
+
         static Mind Get(Bot b)
         {
             Mind m;
             if (Minds.TryGetValue(b, out m))
                 return m;
             m = new Mind();
+            // (2026-12-10, owner: "lets just make it real simple and have all bots on elite level. the highest skill" ... "everyone
+            // on ultra please") every bot plays at the highest skill tier, "ultra" (half of ace's aim error, faster reactions)
+            bool realAssassin = b.SkillModeOverride == "ultra" && !(b._type != null && Script_Eol.IsHarrierCrewVeh(b._type.Id));
+            b.SkillModeOverride = "ultra";
             m.R = new Random(unchecked(Environment.TickCount * 31 + b._id * 7919));
             m.P = EolBotPersona.Roll(m.R, b is AlienHorde);
             // better aimers (skill tier) are the ones who backpedal-and-shoot: ~15 % of rookies .. ~95 % of aces
@@ -537,7 +573,7 @@ namespace InfServer.Script.GameType_Eol
             if (b.SkillModeOverride == "ace" || b.SkillModeOverride == "ultra")
             {   // elite: sharp, disciplined, sticks together. Assassins ("ultra") and elite aliens never retreat.
                 bool alienElite = b is AlienHorde;
-                bool assassin = b.SkillModeOverride == "ultra" && !(b._type != null && Script_Eol.IsHarrierCrewVeh(b._type.Id));   // (2026-11-26: the Harriers aim like assassins, fight like elites)
+                bool assassin = realAssassin;   // (2026-12-10: everyone is "ultra" now - only real assassins fight like one)   // (2026-11-26: the Harriers aim like assassins, fight like elites)
                 m.P.Fighter = true;   // (2026-11-18, owner: no flight or fight - always engage)
                 m.P.TeamPlayer = true;
                 m.P.Retaliates = !assassin;          // assassins stay on the contract
@@ -564,6 +600,11 @@ namespace InfServer.Script.GameType_Eol
                 m.P.FlipMinMs = 6000;
                 m.P.FlipMaxMs = 9000;
             }
+            // (2026-12-10, owner) removed for every bot: retaliation ("have the bots always target the real player as a result"),
+            // backpedalling ("there shouldnt be any backing off happening") and the hunter trait
+            m.P.Retaliates = false;
+            m.P.Backpedals = false;
+            m.P.Hunter = false;
             m.StrafeSign = m.R.Next(2) == 0 ? -1f : 1f;
             Minds.Add(b, m);
             lock (Known) Known.Add(new WeakReference<Bot>(b));
@@ -582,7 +623,7 @@ namespace InfServer.Script.GameType_Eol
             m.TriggerHappy = true;
             m.P.Fighter = true;
             m.P.TeamPlayer = true;
-            m.P.Retaliates = true;
+            m.P.Retaliates = false;   // (2026-12-10, owner: no retaliation)
             m.P.ReactMs = 60 + m.R.Next(60);
             m.P.CommitMs = 6000;
             m.P.PatienceMs = 12000;
@@ -658,11 +699,14 @@ namespace InfServer.Script.GameType_Eol
                 }
 
                 // team player: scan nearby teammates for one taking damage
-                if (P.TeamPlayer && now >= m.NextAllyScan)
+                // (2026-12-10, owner: "they all keep swarming me the bots, have them fight normally") helping a teammate only when
+                // not already in a fight of its own, and only close by (450 px; elites had 1400 - a whole team turned on one player)
+                bool freeToHelp = m.Committed == null || now >= m.CommitUntil || !IsHostileTarget(self, script, m.Committed);
+                if (P.TeamPlayer && freeToHelp && now >= m.NextAllyScan)
                 {
                     m.NextAllyScan = now + AllyScanMs;
                     object best = null; int bestTick = 0;
-                    List<Vehicle> allies = self._arena.getVehiclesInRange(self._state.positionX, self._state.positionY, P.HelpRange,
+                    List<Vehicle> allies = self._arena.getVehiclesInRange(self._state.positionX, self._state.positionY, Math.Min(450, P.HelpRange),
                         delegate (Vehicle v) { return v is Bot && v != self && v._team == self._team && !v.IsDead; });
                     foreach (Vehicle v in allies)
                     {
@@ -867,16 +911,25 @@ namespace InfServer.Script.GameType_Eol
                 if (self is AlienHorde && self._weaponFarItem != null)
                     range = Math.Max(range, EolBotCombatUtil.GetCombatRangeRaw(self._weaponFarItem));
                 // melee only (board slash, bites - reach under 140): it has to get in close to land a hit
-                bool meleeOnly = range < 140
+                // (2026-12-10, owner: no running in to melee) only aliens close in to bite / claw; a human bot holds its distance
+                bool meleeOnly = (self is AlienHorde) && range < 140
                     && (self._weaponFarItem == null || EolBotCombatUtil.GetCombatRangeRaw(self._weaponFarItem) < 140);
                 range = meleeOnly ? Math.Max(40, range) : Math.Max(140, Math.Min(700, range));
-                double pref = meleeOnly ? Math.Max(18, range * 0.5) : Math.Max(150, range * P.RangeFrac);   // never run into the target (guns)
+                // (2026-12-10, owner: "firing from a long distance and then getting into their preferred range") opens fire as soon as
+                // the gun reaches, closing in to its own preferred distance (90-190 px, never beyond 85 % of the gun's reach)
+                double pref = meleeOnly ? Math.Max(18, range * 0.5) : Math.Max(60, Math.Min(range * 0.85, P.PrefRaw));
                 // splash-only bots (grenade launcher etc.) keep outside their minimum fire distance
                 int minFire = BotWeaponUtil.GetMinFireRangeRaw(self._weaponCloseItem);
                 int minFar = self._weaponFarItem != null ? BotWeaponUtil.GetMinFireRangeRaw(self._weaponFarItem) : minFire;
                 int needMin = Math.Min(minFire, minFar);
                 if (needMin > 0)
                     pref = Math.Max(pref, needMin * 1.3);
+                // (2026-12-10 fix, clump reports: squads fighting bots at 7-70 px) against a BOT the fight distance is 210-310 px
+                // (capped by reach) - set here, before the chase test: bots side-step all the time, so an enemy bot always looked
+                // like it was "running" and the old 90-190 px pref made them charge in to point blank and circle
+                bool vsBotFight = target is Bot && !(self is AlienHorde) && !meleeOnly;
+                if (vsBotFight)
+                    pref = Math.Max(pref, Math.Min(range * 0.9, 210 + (P.PrefRaw - 90)));
 
                 // is the target opening the distance (running)?
                 double openRate = 0;
@@ -997,6 +1050,34 @@ namespace InfServer.Script.GameType_Eol
                 }
                 bool flanking = !walkClear && m.FlankUntil != 0 && now - m.FlankUntil < 0;
 
+                // (2026-12-10, 30-min report: enemy bots brawling at <60 px in the same narrow spots) fighting a bot from a doorway /
+                // narrow gap (1 tile from a wall on the road map): step out to the nearest open spot (3+ tiles of room) first,
+                // still shooting - then fight from there. Checked twice a second, an escape lasts up to 3 s.
+                if (vsBotFight && !(self is AlienHorde))
+                {
+                    if (m.ChokeSpot != null && now - m.ChokeUntil < 0)
+                    {
+                        if (Helpers.distanceTo(self._state, m.ChokeSpot) > 20)
+                        {
+                            Helpers.ObjectState cs = m.ChokeSpot;
+                            self.ApplyNavigationApproach(cs, EolHqPatrol.MakeLineClearPendingSeek(self, () => cs), new BotNavigateOptions { RequeueMinMs = 800, PathStartIndex = 0, Priority = PathPriority.Combat });
+                            AimFire(self, dest, target, dist, Helpers.computeLeadFireAngle(self._state, dest, 10));
+                            return true;
+                        }
+                        m.ChokeSpot = null;
+                    }
+                    else if (now - m.ChokeCheckTick >= 500)
+                    {
+                        m.ChokeCheckTick = now;
+                        m.ChokeSpot = null;
+                        if (EolRoads.ClearanceAt(self._state.positionX, self._state.positionY) == 1)
+                        {
+                            Helpers.ObjectState open = EolRoads.OpenSpotNear(self._state.positionX, self._state.positionY, 3, 8);
+                            if (open != null) { m.ChokeSpot = open; m.ChokeUntil = now + 3000; _chokeEscapes++; }
+                        }
+                    }
+                }
+
                 if (!walkClear && (dist > pref * 1.15 || flanking))
                 {
                     if (!MakingProgress(self, m, dest, now, P.PatienceMs + 1500))
@@ -1005,7 +1086,7 @@ namespace InfServer.Script.GameType_Eol
                         return false;
                     }
                     Helpers.ObjectState goal = new Helpers.ObjectState { positionX = dest.positionX, positionY = dest.positionY };
-                    self.ApplyNavigationApproach(goal, EolHqPatrol.MakeLineClearPendingSeek(self, () => goal), new BotNavigateOptions
+                    InfServer.Script.GameType_Eol.EolNav.Approach(self, goal, EolHqPatrol.MakeLineClearPendingSeek(self, () => goal), new BotNavigateOptions
                     {
                         RequeueMinMs = 1200,
                         PathStartIndex = 0,
@@ -1021,6 +1102,10 @@ namespace InfServer.Script.GameType_Eol
                     if (m.NextFlip != 0)
                         m.StrafeSign = -m.StrafeSign;
                     m.NextFlip = now + m.R.Next(P.FlipMinMs, P.FlipMaxMs);
+                    // (2026-12-10) every side-step its own strength, and now and then (humans) a short plant to shoot
+                    m.StrafeMul = (float)(0.55 + m.R.NextDouble() * 0.45);
+                    if (!(self is AlienHorde) && P.StrafePower > 0 && m.R.NextDouble() < 0.10)
+                        m.JukePlantUntil = now + 350 + m.R.Next(350);
                 }
                 if (m.StuckTick == 0 || now - m.StuckTick >= 450)
                 {
@@ -1042,19 +1127,47 @@ namespace InfServer.Script.GameType_Eol
                 // past the preferred range push in hard (it used to drift at half power while strafing at full)
                 int handReach = EolBotCombatUtil.GetCombatRangeRaw(self._weapon != null && self._weapon.ItemID != 0
                     ? AssetManager.Manager?.getItemByID(self._weapon.ItemID) : null);
-                bool handShort = handReach > 0 && dist > handReach * 0.9;
+                // (2026-12-10, owner: "they shouldnt go in to melee themselves ... only melee if someone else goes on top of them") a
+                // melee weapon in hand never makes a (human) bot run in - it fights from its distance, the melee is for anyone who comes close
+                bool handMelee = self._weapon != null && IsMeleeGun(self._weapon) && !(self is AlienHorde);
+                bool handShort = handReach > 0 && dist > handReach * 0.9 && !handMelee;
                 if (dist > range * 1.05 || handShort || (targetRunning && dist > pref * 1.2))
-                {   // chase: straight at them, a little weave
+                {   // chase: straight at them, weaving (2026-12-10: a real side-step weave while closing in, was 0.18)
                     forward = 1f;
-                    strafe = 0.18f * m.StrafeSign;
+                    strafe = 0.45f * P.StrafePower * m.StrafeSign;
                 }
                 else
                 {   // fight: drift around them at the preferred range
+                    // (2026-12-10, owner: "backpedaling please remove this as there shouldnt be any backing off happening") no backing
+                    // off: too far = close in, otherwise hold ground and side-step. Only a splash gun inside its own minimum range
+                    // steps back (the engine won't fire it point-blank)
+                    // (2026-12-10, owner: screenshots of two bot teams merged into one blob) against a BOT: fight at range,
+                    // 210-310 px (capped by the gun's reach) - hold there and side-step; bodies never overlap (an enemy bot within
+                    // ~3.5 tiles: step out). Against a player: close in to the owner's own 90-190 px
+                    bool vsBot = vsBotFight;
                     bool tooFar = dist > pref * 1.15;
                     if (tooFar) forward = 0.85f;
-                    else if (dist < pref * 0.70) forward = needMin > 0 && dist < needMin ? -1f : -0.55f;
-                    else forward = (float)Math.Max(-0.3, Math.Min(0.3, (dist - pref) / pref * 0.8));
-                    strafe = P.StrafePower * m.StrafeSign * (tooFar ? 0.5f : 1f);
+                    else if (needMin > 0 && dist < needMin) forward = -1f;
+                    else if (vsBot && dist < 56) forward = -0.6f;
+                    else forward = (float)Math.Max(0.0, Math.Min(0.3, (dist - pref) / pref * 0.8));
+                    strafe = P.StrafePower * m.StrafeSign * (tooFar ? 0.5f : 1f) * m.StrafeMul;
+                    if (now - m.JukePlantUntil < 0 && !tooFar && !(needMin > 0 && dist < needMin))
+                    {   // planted for a moment: feet still, shooting
+                        strafe = 0f;
+                        forward = 0f;
+                    }
+                    // spacing from teammates: a friend within ~5 tiles and getting closer - side-step the other way
+                    if (now - m.AllyGapTick >= 250)
+                    {
+                        m.AllyGapTick = now;
+                        double gap = NearestAllyGap(self, 80);
+                        if (gap < 80 && m.LastAllyGap > 0 && gap < m.LastAllyGap - 1.5)
+                        {
+                            m.StrafeSign = -m.StrafeSign;
+                            m.NextFlip = now + 700 + m.R.Next(400);
+                        }
+                        m.LastAllyGap = gap;
+                    }
                 }
 
                 DriveAimFire(self, steering, dest, target, dist, forward, strafe);
@@ -1075,7 +1188,11 @@ namespace InfServer.Script.GameType_Eol
         static void DriveAimFire(Bot self, SteeringController steering, Helpers.ObjectState dest, object target,
             double dist, float forward, float strafe)
         {
-            int aimYaw = Helpers.computeLeadFireAngle(self._state, dest, 10);
+            // (2026-12-10 fix) turn the body onto the SAME aim point the gun uses (HumanAim's off-target spot) - the body turned
+            // to the real target while the gun wanted the offset, the engine only fires when they agree: bots followed and
+            // faced players without shooting
+            Helpers.ObjectState aimAt = HumanAim(self, Get(self), dest, target, dist, Environment.TickCount);
+            int aimYaw = Helpers.computeLeadFireAngle(self._state, aimAt, 10);
             double aimErr = Helpers.calculateDifferenceInAngles(self._state.yaw, aimYaw);
             float rotate = (float)Math.Max(-1.0, Math.Min(1.0, aimErr / 35.0));
             BotDrive.ApplyCombatDrivePublic(self, steering, forward, strafe, rotate);   // new drive request this tick
@@ -1083,8 +1200,116 @@ namespace InfServer.Script.GameType_Eol
         }
 
         /// <summary>Lock the aim onto the gun's aim point and fire whenever the gun is ready (players).</summary>
+        /// <summary>
+        /// (2026-12-10, owner: "make them more life like") human aim. The bots aimed with a perfect lead (measured: 70 % of
+        /// bot-vs-bot shots landed; players ~20-35 %). Against a player the gun now points at a spot a little off the target
+        /// that wanders every 0.25-0.6 s - so the projectile really misses (players' clients hit-test bot shots). The error
+        /// grows with a moving target and in the first ~1.6 s on a new target (settling in), shrinks with skill.
+        /// Bot targets keep the real state (their hits are resolved by reference in OnBotShotFired - see BotHitChance).
+        /// </summary>
+        const bool HumanAimOn = false;
+
+        static Helpers.ObjectState HumanAim(Bot self, Mind m, Helpers.ObjectState dest, object target, double dist, int now)
+        {
+            if (!ReferenceEquals(m.AimTarget, target))
+            {
+                m.AimTarget = target;
+                m.AimSince = now;
+                m.AimErrNext = 0;
+            }
+            // (a player in a vehicle keeps the real state: a gunner in a driverless hull is matched by reference in OnBotShotFired)
+            // (2026-12-10, owner: all bots elite) the off-target aim is OFF: bots aim straight at players again
+            if (!HumanAimOn || !(target is Player tp) || tp._occupiedVehicle != null || dest == null || dist < 24)
+                return dest;
+            if (m.AimErrNext == 0 || now - m.AimErrNext >= 0)
+            {
+                double sigma = 3.2;
+                try { if (self.Skill != null) sigma = self.Skill.TierPick(4.5, 1.8); } catch { }
+                double speed = Math.Sqrt((double)dest.velocityX * dest.velocityX + (double)dest.velocityY * dest.velocityY);
+                sigma *= 1.0 + Math.Min(1.2, speed / 1500.0);
+                sigma *= 1.0 + 1.3 * Math.Max(0.0, 1.0 - (now - m.AimSince) / 1600.0);
+                double selfSpeed = Math.Sqrt((double)self._state.velocityX * self._state.velocityX + (double)self._state.velocityY * self._state.velocityY);
+                if (selfSpeed > 300) sigma *= 1.15;
+                double g = Math.Sqrt(-2.0 * Math.Log(1.0 - m.R.NextDouble())) * Math.Cos(2.0 * Math.PI * m.R.NextDouble());
+                m.AimErrDeg = Math.Max(-3.0, Math.Min(3.0, g)) * sigma;
+                m.AimErrNext = now + 250 + m.R.Next(350);
+            }
+            double dx = dest.positionX - self._state.positionX, dy = dest.positionY - self._state.positionY;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < 1) return dest;
+            double off = len * Math.Tan(m.AimErrDeg * Math.PI / 180.0);
+            return new Helpers.ObjectState
+            {
+                positionX = (short)Math.Max(0, Math.Min(short.MaxValue, dest.positionX + (-dy / len) * off)),
+                positionY = (short)Math.Max(0, Math.Min(short.MaxValue, dest.positionY + (dx / len) * off)),
+                positionZ = dest.positionZ,
+                velocityX = dest.velocityX,
+                velocityY = dest.velocityY,
+                velocityZ = dest.velocityZ,
+                yaw = dest.yaw,
+                health = dest.health,
+                energy = dest.energy,
+            };
+        }
+
+        /// <summary>(2026-12-10) The nearest enemy (bot or player) within <paramref name="reach"/> that this bot can shoot at now
+        /// (clear shot line); null if none. <paramref name="except"/> = the current, unreachable target.</summary>
+        static object NearestReachableEnemy(Bot self, int reach, object except)
+        {
+            object best = null; double bd = double.MaxValue;
+            try
+            {
+                foreach (Player p in self._arena.getPlayersInRange(self._state.positionX, self._state.positionY, reach))
+                {
+                    if (p == null || ReferenceEquals(p, except) || p.IsDead || p.IsSpectator || p._team == self._team || p._state == null) continue;
+                    if (EolBotSenseUtil.PlayerHasActiveCloak(p) || !BotCombat.CanDirectEngage(self, p._state)) continue;
+                    double d = Helpers.distanceTo(self._state, p._state);
+                    if (d < bd) { bd = d; best = p; }
+                }
+                foreach (Vehicle v in self._arena.getVehiclesInRange(self._state.positionX, self._state.positionY, reach))
+                {
+                    if (!(v is Bot ob) || ob == self || ReferenceEquals(ob, except) || ob.IsDead || ob._team == self._team || ob._state == null) continue;
+                    if (!BotCombat.CanDirectEngage(self, ob._state)) continue;
+                    double d = Helpers.distanceTo(self._state, ob._state);
+                    if (d < bd) { bd = d; best = ob; }
+                }
+            }
+            catch { }
+            return best;
+        }
+
+        /// <summary>(2026-12-10) Distance (raw px) to the nearest live teammate bot within <paramref name="within"/>, else double.MaxValue.</summary>
+        static double NearestAllyGap(Bot self, int within)
+        {
+            double best = double.MaxValue;
+            try
+            {
+                foreach (Vehicle v in self._arena.getVehiclesInRange(self._state.positionX, self._state.positionY, within))
+                {
+                    if (!(v is Bot ob) || ob == self || ob.IsDead || ob._team != self._team || ob._state == null || ob.SeatVehicle != null)
+                        continue;
+                    double d = Helpers.distanceTo(self._state, ob._state);
+                    if (d < best) best = d;
+                }
+            }
+            catch { }
+            return best;
+        }
+
+        /// <summary>(2026-12-10) Bot-vs-bot hit chance, human-like: skill 36-74 % (was 45-88), less at range, less on a moving
+        /// target, and less while the shooter is still settling onto a new target.</summary>
+        static double BotHitChance(Bot shooter, Bot victim, Helpers.ObjectState targetState, double dist)
+        {
+            // (2026-12-10, owner: all bots elite) back to the original roll: skill tier 45-88 %, less at range
+            double acc = 0.6;
+            try { if (shooter.Skill != null) acc = shooter.Skill.TierPick(0.45, 0.88); } catch { }
+            acc *= Math.Max(0.4, 1.0 - dist / 1800.0);
+            return acc;
+        }
+
         static void AimFire(Bot self, Helpers.ObjectState dest, object target, double dist, int aimYaw)
         {
+            dest = HumanAim(self, Get(self), dest, target, dist, Environment.TickCount);
             WeaponController gun = null;
             try { gun = InfServer.Game.Modules.BotActions.BotActionHelpers.ResolveEngageWeapon(self, dest, true, dist); }
             catch { }
@@ -1159,7 +1384,8 @@ namespace InfServer.Script.GameType_Eol
                     && BotCombat.TryAimAndFire(self, xm.Grenade, dest, requireLineOfSight: true, freezeMs: 0))
                 {
                     xm.GrenadesLeft--;
-                    xm.NextGrenade = xnow + 6000 + xm.R.Next(5000);
+                    xm.NextGrenade = xnow + 10000 + xm.R.Next(5000);   // (2026-12-10, owner's rhythm: an extra every 10-15 s)
+                    xm.GrenadesLeft++;   // (2026-12-10) no per-life cap - the cooldown paces it
                     _fFired++;
                     return;
                 }
@@ -1230,8 +1456,25 @@ namespace InfServer.Script.GameType_Eol
             if (reach > 0 && dist > BotCombat.MaxFireDistance(reach, BotCombat.IsMeleeWeapon(gun)))
             {
                 _fOutOfReach++;
+                // (2026-12-10, 30-min report: 2.2 million "out of reach" holds) locked on to someone the gun can't reach for 2 s:
+                // switch to the nearest enemy it CAN shoot (in reach and in sight), if there is one
+                if (xm.OutOfReachSince == 0) xm.OutOfReachSince = xnow;
+                else if (xnow - xm.OutOfReachSince > 2000)
+                {
+                    xm.OutOfReachSince = xnow;
+                    object alt = NearestReachableEnemy(self, (int)BotCombat.MaxFireDistance(reach, false), target);
+                    if (alt != null)
+                    {
+                        xm.Committed = alt;
+                        xm.CommitUntil = xnow + xm.P.CommitMs;
+                        Player dummy = null;
+                        SuggestTarget(self, alt, ref dummy);
+                        _fSwitched++;
+                    }
+                }
                 return;
             }
+            xm.OutOfReachSince = 0;
             // (2026-11-17, owner: "weapons that require stand still the bots respect it and shoot. i.e cannons. so they have
             // to stand still and start blasting and then if they want to dodge they can dodge ... they have to commit to
             // blasting to get damage off") a gun whose charge-up is cancelled by moving: plant, wait out the charge-up, blast
@@ -1263,12 +1506,13 @@ namespace InfServer.Script.GameType_Eol
             if (LogPersonas && now - _tickFireLog > 15000)
             {
                 _tickFireLog = now;
-                Log.write(TLog.Normal, "[bot brain] fire: {0} shots, held - {1} cooldown, {2} aiming/blocked, {3} out of reach, {4} no gun",
-                    _fFired, _fCooldown, _fNotAimed, _fOutOfReach, _fNoGun);
+                Log.write(TLog.Normal, "[bot brain] fire: {0} shots, held - {1} cooldown, {2} aiming/blocked, {3} out of reach, {4} no gun, {5} switched to a reachable target, {6} stepped out of a choke point",
+                    _fFired, _fCooldown, _fNotAimed, _fOutOfReach, _fNoGun, _fSwitched, _chokeEscapes);
             }
         }
 
-        static int _fFired, _fCooldown, _fNotAimed, _fOutOfReach, _fNoGun, _tickFireLog;
+        static int _chokeEscapes;
+        static int _fFired, _fCooldown, _fNotAimed, _fOutOfReach, _fNoGun, _tickFireLog, _fSwitched;
 
         /// <summary>(2026-12-02) A bot's VLAW rocket in flight at a bot / turret / driverless vehicle.</summary>
         class Rocket { public Vehicle Target; public Bot Shooter; public ItemInfo.Projectile Proj; public short X, Y; public int Due; }
@@ -1405,9 +1649,7 @@ namespace InfServer.Script.GameType_Eol
                     turretHard._sendUpdate = true;
                 return;
             }
-            double acc = 0.6;
-            try { if (shooter.Skill != null) acc = shooter.Skill.TierPick(0.45, 0.88); } catch { }
-            acc *= Math.Max(0.4, 1.0 - dist / 1800.0);
+            double acc = BotHitChance(shooter, victim, targetState, dist);
             if (HitRng.NextDouble() >= acc)
                 return;
 
@@ -1472,9 +1714,13 @@ namespace InfServer.Script.GameType_Eol
         /// on the bot) to find enemies - like a player hearing a fight. Returns true while investigating.
         /// Base guards don't call this (they hold the base).
         /// </summary>
+        /// <summary>(2026-12-10, owner: "this curiosity - i feel can bug bots because if they hear it through a wall it drags them,
+        /// lets remove this") off: bots no longer walk off towards gunfire / deaths they hear.</summary>
+        const bool CuriosityOn = false;
+
         public static bool TryInvestigate(Bot self, Script_Eol script, int now, Helpers.ObjectState home = null, int homeRadius = 0)
         {
-            if (!Enabled || self?._arena == null || self._state == null || self.IsDead)
+            if (!CuriosityOn || !Enabled || self?._arena == null || self._state == null || self.IsDead)
                 return false;
             Mind m = Get(self);
             if (m.Retreating)
@@ -1540,7 +1786,7 @@ namespace InfServer.Script.GameType_Eol
         public static void GoTo(Bot self, Helpers.ObjectState spot, PathPriority pri)
         {
             Helpers.ObjectState dest = new Helpers.ObjectState { positionX = spot.positionX, positionY = spot.positionY };
-            self.ApplyNavigationApproach(dest, EolHqPatrol.MakeLineClearPendingSeek(self, () => dest), new BotNavigateOptions
+            InfServer.Script.GameType_Eol.EolNav.Approach(self, dest, EolHqPatrol.MakeLineClearPendingSeek(self, () => dest), new BotNavigateOptions
             {
                 RequeueMinMs = 1500,
                 PathStartIndex = 0,
@@ -1675,7 +1921,7 @@ namespace InfServer.Script.GameType_Eol
                         return false;
                     }
                     Helpers.ObjectState goal = new Helpers.ObjectState { positionX = turret._state.positionX, positionY = turret._state.positionY };
-                    self.ApplyNavigationApproach(goal, EolHqPatrol.MakeLineClearPendingSeek(self, () => goal), new BotNavigateOptions
+                    InfServer.Script.GameType_Eol.EolNav.Approach(self, goal, EolHqPatrol.MakeLineClearPendingSeek(self, () => goal), new BotNavigateOptions
                     {
                         RequeueMinMs = 1500,
                         PathStartIndex = 0,
@@ -1810,7 +2056,9 @@ namespace InfServer.Script.GameType_Eol
         {
             if (!Enabled || self == null)
                 return false;
-            return !hasHome || Get(self).P.Hunter;
+            // (2026-12-10, owner: "remove hunter aswell i feel like it will cause lots of aliens to spread out too much") the
+            // Hunter trait is off - only a bot with no home left (base / ship gone) goes looking, so it never stands idle forever
+            return !hasHome;
         }
 
         /// <summary>
@@ -1838,7 +2086,7 @@ namespace InfServer.Script.GameType_Eol
                     if (m.RoamDest != null)
                     {
                         Helpers.ObjectState away = m.RoamDest;
-                        self.ApplyNavigationApproach(away, EolHqPatrol.MakeLineClearPendingSeek(self, () => away), new BotNavigateOptions
+                        InfServer.Script.GameType_Eol.EolNav.Approach(self, away, EolHqPatrol.MakeLineClearPendingSeek(self, () => away), new BotNavigateOptions
                         {
                             RequeueMinMs = 2000,
                             PathStartIndex = 0,
@@ -1885,7 +2133,7 @@ namespace InfServer.Script.GameType_Eol
                         if (ReferenceEquals(p, m.HuntTarget)) d *= 0.7;   // keep the same quarry
                         if (d < bestD) { bestD = d; best = p; }
                     }
-                    if (best == null)
+                    // (2026-12-10, owner: no swarming the player) the nearest enemy it knows of, bot or player - not "players first"
                     {
                         foreach (Vehicle v in arena.getVehiclesInRange(self._state.positionX, self._state.positionY, HuntRadarRaw / 2,
                             delegate (Vehicle v) { return v is Bot && v != self && !v.IsDead; }))
@@ -1978,7 +2226,7 @@ namespace InfServer.Script.GameType_Eol
                 int gx = dest.positionX - m.HuntGoalX, gy = dest.positionY - m.HuntGoalY;
                 bool force = gx * gx + gy * gy > 400 * 400;
                 if (force) { m.HuntGoalX = dest.positionX; m.HuntGoalY = dest.positionY; }
-                self.ApplyNavigationApproach(dest, EolHqPatrol.MakeLineClearPendingSeek(self, () => dest), new BotNavigateOptions
+                InfServer.Script.GameType_Eol.EolNav.Approach(self, dest, EolHqPatrol.MakeLineClearPendingSeek(self, () => dest), new BotNavigateOptions
                 {
                     RequeueMinMs = hunting ? 1500 : 2500,
                     PathStartIndex = 0,
@@ -2303,7 +2551,7 @@ namespace InfServer.Script.GameType_Eol
                 { fx = tx; fy = ty; break; }
             }
             Helpers.ObjectState flee = new Helpers.ObjectState { positionX = fx, positionY = fy };
-            self.ApplyNavigationApproach(flee, v => v.SteerForSeek(flee.position()), new BotNavigateOptions
+            InfServer.Script.GameType_Eol.EolNav.Approach(self, flee, v => v.SteerForSeek(flee.position()), new BotNavigateOptions
             {
                 RequeueMinMs = 1200,
                 PathStartIndex = 0,
