@@ -29,7 +29,7 @@ namespace InfServer.Script.GameType_Eol
     public partial class Script_Eol
     {
         public const bool KothArenaEnabled = true;
-        const int KothArenaAtMs = 20 * 60000;          // a round still going after 20 min goes to the arena
+        const int KothArenaAtMs = 15 * 60000;          // a round still going after 15 min goes to the arena (2026-12-11, owner: was 20)
         const int KothArenaWarnMs = 5 * 60000;         // the first warning 5 min before
         const string KothArenaName = "D1 Arena";
         const int KothArenaX0 = 261, KothArenaX1 = 390, KothArenaY0 = 17, KothArenaY1 = 63, KothArenaDiagFrom = 43;   // tiles
