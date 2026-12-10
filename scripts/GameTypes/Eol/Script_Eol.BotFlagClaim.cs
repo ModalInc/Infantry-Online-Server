@@ -131,7 +131,8 @@ namespace InfServer.Script.GameType_Eol
                     if (IsRoamerFlag(fs.flag)) roamerCarried = true;
                     continue;
                 }
-                if (_eol.IsInAnyActiveSector(fs.posX, fs.posY))
+                // (2026-12-10, owner: "make sure no roamers spawn in the KOTH arena") a flag lying in the KOTH arena is moved too
+                if (_eol.IsInAnyActiveSector(fs.posX, fs.posY) && !NearKothArena(fs.posX, fs.posY, 32))
                     continue;
                 short ox, oy;
                 if (FindOpenSpotInFlagBox(fs, out ox, out oy))
@@ -231,6 +232,8 @@ namespace InfServer.Script.GameType_Eol
                 int py = Math.Max(16, Math.Min(maxY, cy + (hh > 0 ? _arena._rand.Next(-hh, hh + 1) : 0)));
                 if (!_eol.IsInAnyActiveSector((short)px, (short)py) || _arena.getTile(px, py).Blocked)
                     continue;
+                if (NearKothArena(px, py, 32))
+                    continue;   // (2026-12-10, owner) never in the KOTH arena
                 int terr = _arena.getTerrainID(px, py);
                 if (terr < 0 || terr > 15 || fs.flag.FlagData.FlagDroppableTerrains[terr] != 1)
                     continue;

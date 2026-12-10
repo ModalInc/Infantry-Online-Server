@@ -126,6 +126,15 @@ namespace InfServer.Script.GameType_Eol
             base.poll();
         }
 
+        /// <summary>(2026-12-10) one fewer roaming bot on our team. Bots on teams with no roam count (supply guards: Iron Talons /
+        /// Cobalt Reapers) are skipped - the bare roamBots[_team] lookup threw KeyNotFoundException every time one died.</summary>
+        void SignalRoamBotGone()
+        {
+            int n;
+            if (_baseScript != null && _baseScript.roamBots != null && _baseScript.roamBots.TryGetValue(_team, out n))
+                _baseScript.roamBots[_team] = Math.Max(0, n - 1);
+        }
+
         /// <summary>
         /// Allows the script to maintain itself
         /// </summary>
@@ -164,9 +173,7 @@ namespace InfServer.Script.GameType_Eol
                 // polling - count the death once
                 if (bCondemned)
                     return base.poll();
-                _baseScript.roamBots[_team]--; //Signal to our captain we died
-                if (_baseScript.roamBots[_team] < 0)
-                    _baseScript.roamBots[_team] = 0;
+                SignalRoamBotGone(); //Signal to our captain we died
                 bCondemned = true; //Make sure the bot gets removed in polling
                 return base.poll();
             }
@@ -263,8 +270,7 @@ namespace InfServer.Script.GameType_Eol
                 {
                     kill(null);
                     ReleasePollScratch();
-                    if (_baseScript.roamBots[_team] > 0) _baseScript.roamBots[_team]--; //Signal to our captain we died
-                    if (_baseScript.roamBots[_team] < 0) _baseScript.roamBots[_team] = 0; //Signal to our captain we died
+                    SignalRoamBotGone(); //Signal to our captain we died
                     bCondemned = true; //Make sure the bot gets removed in polling
                     return base.poll();
                 }
@@ -278,8 +284,7 @@ namespace InfServer.Script.GameType_Eol
             {
                 kill(null);
                 ReleasePollScratch();
-                if (_baseScript.roamBots[_team] > 0) _baseScript.roamBots[_team]--; //Signal to our captain we died
-                if (_baseScript.roamBots[_team] < 0) _baseScript.roamBots[_team] = 0; //Signal to our captain we died
+                SignalRoamBotGone(); //Signal to our captain we died
                 bCondemned = true; //Make sure the bot gets removed in polling
                 return base.poll();
             }
