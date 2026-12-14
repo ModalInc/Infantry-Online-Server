@@ -436,6 +436,12 @@ namespace InfServer.Script.GameType_Eol
         /// <summary>A build order from team chat (HandleSquadOrder hands it here).</summary>
         void HandleBuildOrder(InfServer.Game.Player player, int kind)
         {
+            // (2026-12-14, owner: "make it so no bots can make HQ, the real player can make a HQ") bots never build an HQ
+            if (kind == BuildKindHq)
+            {
+                player.sendMessage(-1, "Squad: only players can build an HQ - use a Headquarters Kit (any class).");
+                return;
+            }
             Team team = player._team;
             int now = Environment.TickCount, next;
             // a job whose engineer died meanwhile is over: the player may order again
