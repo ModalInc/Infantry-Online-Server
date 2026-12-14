@@ -54,11 +54,11 @@ namespace InfServer.Script.GameType_Eol
         /// (zone .veh: its turret sprite removed) - bots attack it all the same (EolBotBrain.FindHostileTurret).</summary>
         public bool IsHqVehId(int id) { return id == _hqVehId; }
         /// <summary>Per-player payout when the killer team destroys a defense bot HQ (469).</summary>
-        public const int EolBotHqDestroyCashPerPlayer = 22500;   // (2026-11-17, owner: 34,500 cash / 6,250 xp; was 80k / 12k) (2026-11-19, owner: cash 22,500)
+        public const int EolBotHqDestroyCashPerPlayer = 67500;   // (2026-12-14, owner: "tripple all the rewards for killing a hq, a queen/king or a commander") x3, was 22,500   // (2026-11-17, owner: 34,500 cash / 6,250 xp; was 80k / 12k) (2026-11-19, owner: cash 22,500)
         // (2026-11-19, owner: "Koth reward should be slightly lower on the cash side. maybe by 30%") cash 32,500 -> 22,750; "please drop xp reward to 5,250 for koth" exp 8,500 -> 5,250
         public const int EolKothCash = 22750, EolKothExp = 5250;   // (2026-11-17, owner) KOTH win, flat, before the lifetime scale
-        public const int EolBotHqDestroyExpPerPlayer = 6250;
-        public const int EolBotHqDestroyPointsPerPlayer = 5000;   // (2026-11-17, owner: was 750; the Alien Queen uses this too)
+        public const int EolBotHqDestroyExpPerPlayer = 18750;   // (2026-12-14, owner: x3, was 6,250)
+        public const int EolBotHqDestroyPointsPerPlayer = 15000;   // (2026-12-14, owner: x3, was 5,000)   // (2026-11-17, owner: was 750; the Alien Queen uses this too)
         /// <summary>Lifetime <see cref="InfServer.Game.Player.ExperienceTotal"/> below this gets a 1.5× cash/exp/points bonus.</summary>
         public const int EolRewardScaleHighCutoffExp = 75000;
         /// <summary>Lifetime exp at or above this is 1.0×; between the two cutoffs is 1.25×.</summary>
@@ -2127,6 +2127,7 @@ namespace InfServer.Script.GameType_Eol
             PrepareNewBots(now);    // 35 % more armour + spawn protection (Script_Eol.Deploy.cs)
             PollSquadCommands(now); // squad team-chat orders S / X / @ (Script_Eol.SquadCommands.cs)
             SafeRun("hq recall", () => PollHqRecalls(now));
+            SafeRun("beacon td", () => PollBeaconTd(now));   // (2026-12-14) teleport beacons obey teleport disruptors
             SafeRun("open world perf", () => PollOpenWorldPerf(now));
             SafeRun("gunner seats", () => PollGunnerSeats(now));   // (2026-12-04) gunners with no driver get out - Script_Eol.VehicleSeats.cs
             SafeRun("field vehicles", () => PollFieldVehicles(now));   // (2026-11-27) parked Harriers / Atlas for players (Script_Eol.FieldVehicles.cs)   // (2026-11-27) server-eol\eol-perf.log every 30 s
@@ -8410,6 +8411,7 @@ namespace InfServer.Script.GameType_Eol
                 player.sendMessage(-1, arenaBlock);
                 return false;
             }
+            NoteBeaconUse(player, item, posX, posY);   // (2026-12-14) where the beacon is (Script_Eol.BeaconTD.cs)
             // (2026-11-21, owner: "the HQ recall does not work on the new HQs we did, make sure it finds that new one")
             // the HQ Teleport (itm 208, lio warp group 70 = "HQWarp", relative id 69) is done here: the engine put the player
             // on the HQ's exact centre (a 0 x 0 warp box - inside the HQ building now). Lands on open ground round the team's
