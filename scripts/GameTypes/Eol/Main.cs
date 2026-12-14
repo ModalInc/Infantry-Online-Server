@@ -6232,7 +6232,9 @@ namespace InfServer.Script.GameType_Eol
                 if (!FindOpenSpotInFlagBox(fs, out openX, out openY))
                     continue;
                 _arena.flagSpawn(fs);
-                if (fs.bActive && _eol != null && !_eol.IsInAnyActiveSector(fs.posX, fs.posY))
+                // (2026-12-14) a roamer the engine put off the reachable ground (pocket, roof, KOTH arena) goes to the checked spot too
+                if (fs.bActive && _eol != null && (!_eol.IsInAnyActiveSector(fs.posX, fs.posY)
+                    || (IsRoamerFlag(fs.flag) && (!RoamerSpotReachable(fs.posX, fs.posY) || EolRoads.ClearanceAt(fs.posX, fs.posY) < RoamerSpawnClearTiles))))
                 {
                     fs.posX = openX; fs.posY = openY; fs.oldPosX = openX; fs.oldPosY = openY;
                     Helpers.Object_Flags(_arena.Players, fs);
