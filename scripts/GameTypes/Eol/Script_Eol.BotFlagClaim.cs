@@ -132,9 +132,19 @@ namespace InfServer.Script.GameType_Eol
                     continue;
                 }
                 // (2026-12-10, owner: "make sure no roamers spawn in the KOTH arena") a flag lying in the KOTH arena is moved too
-                if (_eol.IsInAnyActiveSector(fs.posX, fs.posY) && !NearKothArena(fs.posX, fs.posY, 32))
+                if (_eol.IsInAnyActiveSector(fs.posX, fs.posY) && !NearKothArena(fs.posX, fs.posY, 32)
+                    && (!IsRoamerFlag(fs.flag) || RoamerSpotReachable(fs.posX, fs.posY)))
                     continue;
                 short ox, oy;
+                Helpers.ObjectState near = IsRoamerFlag(fs.flag) ? NearestRoamerSpot(fs.posX, fs.posY) : null;
+                if (near != null)
+                {   // (2026-12-14) a roamer off the reachable ground (pocket, wall, KOTH arena): the nearest open spot
+                    fs.team = null;
+                    fs.oldTeam = null;
+                    fs.posX = near.positionX; fs.posY = near.positionY; fs.oldPosX = near.positionX; fs.oldPosY = near.positionY;
+                    Helpers.Object_Flags(_arena.Players, fs);
+                    continue;
+                }
                 if (FindOpenSpotInFlagBox(fs, out ox, out oy))
                 {
                     fs.team = null;
@@ -226,7 +236,8 @@ namespace InfServer.Script.GameType_Eol
                 return true;
             }
             int maxX = _arena._levelWidth * 16 - 17, maxY = _arena._levelHeight * 16 - 17;
-            for (int i = 0; i < (hw == 0 && hh == 0 ? 1 : 300); i++)
+            bool roamer = IsRoamerFlag(fs.flag);
+            for (int i = 0; i < (hw == 0 && hh == 0 ? 1 : 600); i++)
             {
                 int px = Math.Max(16, Math.Min(maxX, cx + (hw > 0 ? _arena._rand.Next(-hw, hw + 1) : 0)));
                 int py = Math.Max(16, Math.Min(maxY, cy + (hh > 0 ? _arena._rand.Next(-hh, hh + 1) : 0)));
@@ -234,6 +245,10 @@ namespace InfServer.Script.GameType_Eol
                     continue;
                 if (NearKothArena(px, py, 32))
                     continue;   // (2026-12-10, owner) never in the KOTH arena
+                // (2026-12-14, owner: "make sure they spawn in places they can get people to grab them. and NOT in koth arena")
+                // a roamer only on the main walkable ground (no sealed pocket, roof, wall or green), with room round it
+                if (roamer && (!EolRoads.OnMainArea(px, py) || EolRoads.ClearanceAt(px, py) < RoamerSpawnClearTiles))
+                    continue;
                 int terr = _arena.getTerrainID(px, py);
                 if (terr < 0 || terr > 15 || fs.flag.FlagData.FlagDroppableTerrains[terr] != 1)
                     continue;
@@ -241,6 +256,25 @@ namespace InfServer.Script.GameType_Eol
                 return true;
             }
             return false;
+        }
+
+        /// <summary>(2026-12-14) tiles of open ground a roamer needs round its spawn spot (1 = touching a wall).</summary>
+        const int RoamerSpawnClearTiles = 2;
+
+        /// <summary>(2026-12-14) a roamer lying here can be reached on foot: main walkable ground, open sector, not the KOTH arena.</summary>
+        bool RoamerSpotReachable(int px, int py)
+        {
+            return EolRoads.OnMainArea(px, py) && !NearKothArena(px, py, 32)
+                && (_eol == null || _eol.IsInAnyActiveSector((short)px, (short)py));
+        }
+
+        /// <summary>(2026-12-14) the nearest open road spot (2 tiles of room, up to 40 tiles away) a roamer can lie on; null = none.</summary>
+        Helpers.ObjectState NearestRoamerSpot(int px, int py)
+        {
+            Helpers.ObjectState s = EolRoads.OpenSpotNear(px, py, RoamerSpawnClearTiles, 40);
+            if (s == null || !RoamerSpotReachable(s.positionX, s.positionY))
+                return null;
+            return s;
         }
 
         /// <summary>Any part of the flag's spawn area (its centre or a corner) in an open sector.</summary>
@@ -251,10 +285,17 @@ namespace InfServer.Script.GameType_Eol
             int lx = _arena._server._assets.Level.OffsetX * 16, ly = _arena._server._assets.Level.OffsetY * 16;
             int cx = fs.flag.GeneralData.OffsetX - lx, cy = fs.flag.GeneralData.OffsetY - ly;
             int hw = fs.flag.GeneralData.Width / 2, hh = fs.flag.GeneralData.Height / 2;
-            int[][] pts = { new[] { cx, cy }, new[] { cx - hw, cy - hh }, new[] { cx + hw, cy - hh }, new[] { cx - hw, cy + hh }, new[] { cx + hw, cy + hh } };
-            foreach (int[] p in pts)
-                if (_eol.IsInAnyActiveSector((short)Math.Max(0, Math.Min(short.MaxValue, p[0])), (short)Math.Max(0, Math.Min(short.MaxValue, p[1]))))
-                    return true;
+            // (2026-12-14) a grid over the box, not just its centre and corners: the roamer strips run the map's full height,
+            // so their corners are in the edge walls - Eol Roamer India (centre not in a sector) never spawned
+            for (int gx = 0; gx <= 8; gx++)
+                for (int gy = 0; gy <= 8; gy++)
+                {
+                    int px = cx - hw + (2 * hw) * gx / 8, py = cy - hh + (2 * hh) * gy / 8;
+                    if (_eol.IsInAnyActiveSector((short)Math.Max(0, Math.Min(short.MaxValue, px)), (short)Math.Max(0, Math.Min(short.MaxValue, py))))
+                        return true;
+                    if (hw == 0 && hh == 0)
+                        return false;
+                }
             return false;
         }
 
