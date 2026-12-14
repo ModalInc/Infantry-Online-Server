@@ -21,20 +21,28 @@ namespace InfServer.Script.GameType_Eol
         const int ObjectiveHqClearRaw = 48;       // open ground this far around the HQ
         const string ObjectiveFlagName = "Major Resource Point";
 
+        /// <summary>(2026-12-14, owner: "remove the static flags, the resource ones ... memorize where the static flags are so
+        /// the bot bases have spawn points") the 17 Major Resource Point flags are gone from the .lio; their spots (px, as
+        /// they were in the .lio) stay here so the bot bases still build exactly where they did.</summary>
+        static readonly KeyValuePair<string, short[]>[] ObjectivePoints =
+        {
+            ObjPt("B1", 1944, 504), ObjPt("F6", 7608, 7288), ObjPt("B4", 2008, 3976), ObjPt("Q1", 20968, 904), ObjPt("I4", 10616, 4056),
+            ObjPt("M11", 16472, 13528), ObjPt("E10", 6216, 11624), ObjPt("L7", 14264, 7784), ObjPt("K2", 13752, 1336), ObjPt("F1", 7176, 440),
+            ObjPt("Q10", 20680, 11896), ObjPt("E2", 6056, 2456), ObjPt("F5", 6712, 5720), ObjPt("B8", 2296, 9528), ObjPt("N4", 17176, 5000),
+            ObjPt("D10", 4184, 11704), ObjPt("A11", 584, 14152),
+        };
+        static KeyValuePair<string, short[]> ObjPt(string sq, int x, int y) { return new KeyValuePair<string, short[]>(ObjectiveFlagName + " " + sq, new short[] { (short)x, (short)y }); }
+
         /// <summary>HQ slots at the Major Resource Points of the open sectors (empty: none found).</summary>
         List<pylonObject> BuildObjectiveHqSlots()
         {
             List<pylonObject> slots = new List<pylonObject>();
-            if (_arena == null || _arena._flags == null || _eol == null)
+            if (_arena == null || _eol == null)
                 return slots;
-            foreach (Arena.FlagState fs in _arena._flags.Values)
+            foreach (KeyValuePair<string, short[]> op in ObjectivePoints)
             {
-                if (fs == null || fs.flag == null)
-                    continue;
-                string name = fs.flag.GeneralData.Name ?? "";
-                if (name.IndexOf(ObjectiveFlagName, StringComparison.OrdinalIgnoreCase) < 0)
-                    continue;
-                short fx = fs.flag.GeneralData.OffsetX, fy = fs.flag.GeneralData.OffsetY;
+                string name = op.Key;
+                short fx = op.Value[0], fy = op.Value[1];
                 if (!_eol.IsInAnyActiveSector(fx, fy) || NearNewPlayerBuffer(fx, fy))
                     continue;
 

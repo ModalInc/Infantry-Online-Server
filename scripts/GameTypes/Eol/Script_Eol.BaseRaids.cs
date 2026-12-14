@@ -79,6 +79,10 @@ namespace InfServer.Script.GameType_Eol
         readonly Dictionary<Arena.FlagState, StolenFlag> _stolen = new Dictionary<Arena.FlagState, StolenFlag>();
         int _tickRaids, _tickStolen;
 
+        /// <summary>(2026-12-14, owner: "have only 5 roamer flags, but to match the same 10 flag reward it is now") the .lio
+        /// has 5 Eol Roamers (was 10); each one counts as this many flags - for its pay, the hold multiplier and the raids.</summary>
+        public const int RoamerFlagWeight = 2;
+
         static bool IsRoamerFlag(Arena.FlagState fs)
         {
             return fs?.flag != null && (fs.flag.GeneralData.Name ?? "").IndexOf("Eol Roamer", StringComparison.OrdinalIgnoreCase) >= 0;
@@ -151,7 +155,8 @@ namespace InfServer.Script.GameType_Eol
                 else { r.Hq = null; r.Base = flagsAt; }
                 int before = r.Squads.Count, flagsBefore = r.Flags;
                 r.Flags = k;
-                int want = RaidSquadsForFlags[Math.Min(k, RaidSquadsForFlags.Length - 1)];
+                // (2026-12-14, owner: 5 roamers instead of 10, same as 10 now) each roamer counts as RoamerFlagWeight flags
+                int want = RaidSquadsForFlags[Math.Min(k * RoamerFlagWeight, RaidSquadsForFlags.Length - 1)];
 
                 // squads that can't go on (a player joined it, it's wiped out): released
                 for (int i = r.Squads.Count - 1; i >= 0; i--)

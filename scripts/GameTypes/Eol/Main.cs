@@ -5685,6 +5685,7 @@ namespace InfServer.Script.GameType_Eol
                 int expUnits = 0;
                 int pointUnits = 0;
                 int flagsOwned = 0;
+                int flagsShown = 0;   // real flags held (the message); flagsOwned is weighted
                 int flagsPaying = 0;
 
                 foreach (Arena.FlagState fs in _arena._flags.Values)
@@ -5692,14 +5693,17 @@ namespace InfServer.Script.GameType_Eol
                     if (!TeamOwnsArenaFlag(rewardees, fs) || fs.flag == null || !FlagInPlay(fs))   // (2026-11-18: only flags in play count)
                         continue;
 
-                    flagsOwned++;
+                    // (2026-12-14, owner) an Eol Roamer counts as RoamerFlagWeight flags: 5 roamers pay what 10 did
+                    int weight = IsRoamerFlag(fs.flag) ? RoamerFlagWeight : 1;
+                    flagsOwned += weight;
+                    flagsShown++;
 
                     LioInfo.Flag.FlagSettings flagSettings = fs.flag.FlagData;
                     // Periodic reward?
                     if (flagSettings.PeriodicCashReward == 0 && flagSettings.PeriodicExperienceReward == 0 && flagSettings.PeriodicPointsReward == 0)
                         continue;
 
-                    flagsPaying++;
+                    flagsPaying += weight;
 
                     // Cash / experience — negative LIO values are thousandths × players.
                     // (2026-11-16, owner) minimum per flag, as paid after the ×4 global multiplier (the hold bonus
@@ -5711,13 +5715,13 @@ namespace InfServer.Script.GameType_Eol
                         ? Math.Abs(flagSettings.PeriodicExperienceReward) * playersIngame / 1000 : flagSettings.PeriodicExperienceReward;
                     int minCash, minExp;
                     EolFlagRewardMinimum(fs.flag, out minCash, out minExp);
-                    cashReward += Math.Max(flagCash, minCash / EolFlagRewardGlobalMult);
-                    expReward += Math.Max(flagExp, minExp / EolFlagRewardGlobalMult);
+                    cashReward += weight * Math.Max(flagCash, minCash / EolFlagRewardGlobalMult);
+                    expReward += weight * Math.Max(flagExp, minExp / EolFlagRewardGlobalMult);
                     // Points
                     if (flagSettings.PeriodicPointsReward < 0)
-                        pointUnits += Math.Abs(flagSettings.PeriodicPointsReward) * playersIngame;
+                        pointUnits += weight * Math.Abs(flagSettings.PeriodicPointsReward) * playersIngame;
                     else
-                        pointReward += Math.Abs(flagSettings.PeriodicPointsReward);
+                        pointReward += weight * Math.Abs(flagSettings.PeriodicPointsReward);
                 }
 
                 cashReward += cashUnits / 1000;
@@ -5753,7 +5757,7 @@ namespace InfServer.Script.GameType_Eol
                 {
                     format = String.Format(
                         "&Reward (Cash={0} Experience={1} Points={2}) [{3} flags, ×{4:0.##}] Flags reset (roamers stay). Next reward in {5} minutes.",
-                        cashReward, expReward, pointReward, flagsOwned,
+                        cashReward, expReward, pointReward, flagsShown,
                         EolFlagRewardGlobalMult * holdMult, 10);
                 }
                 else
@@ -5761,7 +5765,7 @@ namespace InfServer.Script.GameType_Eol
                     string rewardWord = remainingBeforeReset == 1 ? "reward" : "rewards";
                     format = String.Format(
                         "&Reward (Cash={0} Experience={1} Points={2}) [{3} flags, ×{4:0.##}] Next reward in {5} minutes. Flags reset after {6} more {7}.",
-                        cashReward, expReward, pointReward, flagsOwned,
+                        cashReward, expReward, pointReward, flagsShown,
                         EolFlagRewardGlobalMult * holdMult, 10, remainingBeforeReset, rewardWord);
                 }
 
