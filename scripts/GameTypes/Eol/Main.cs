@@ -2108,6 +2108,7 @@ namespace InfServer.Script.GameType_Eol
                 _arena.ClassesModule = null;
             PollArtilleryShields();   // (2026-12-08) dress new Artillery Shields with their four cages
             PollBotRoadRescue(now);   // (2026-12-10) foot bots in a walled-off pocket / inside a wall: back on the road
+            PollBoardStats(now);   // (2026-12-15) score chart columns, once a minute (Script_Eol.BoardStats.cs)
 
             if (PollEmptyArena(now))
                 return true;
@@ -4892,6 +4893,7 @@ namespace InfServer.Script.GameType_Eol
                 p.Cash += cashReward;
                 p.Experience += experienceReward;
                 p.BonusPoints += pointReward;
+                p.ZoneStat4++;   // (2026-12-15) KOTH Wins column
                 // (2026-11-15) the reward never showed: cash/xp were changed on the server only - send them to the client
                 p.syncState();
                 // (2026-12-04, owner: "1 team member did not receive koth reward but another did") sent now: the paced KOTH
@@ -5583,6 +5585,7 @@ namespace InfServer.Script.GameType_Eol
             NoteFormBotKill(killer);   // adaptive skill (Script_Eol.Tactics.cs)
             // (2026-11-16, owner) every bot kill counts on the high scores like a player kill
             killer.Kills++;
+            RefreshBoardStats(killer);   // (2026-12-15) Total Kills
             UpdateKiller(killer);
 
             if (_points != null)
@@ -5859,6 +5862,7 @@ namespace InfServer.Script.GameType_Eol
             killerCash = addCash(killer, killerCash);
             killer.Experience += killerExp;
             killer.KillPoints += killerPoints;
+            AddPlayerKillPoints(killer, killerPoints);   // (2026-12-15) Player Points column (Script_Eol.BoardStats.cs)
             victim.DeathPoints += killerPoints;
 
             //Update his bounty
@@ -7306,6 +7310,7 @@ namespace InfServer.Script.GameType_Eol
         public void playerEnter(InfServer.Game.Player player)
         {
             GiveStarterIfBlank(player);   // (2026-11-26; once per session - whichever EnterArena handler runs first)
+            RefreshBoardStats(player);   // (2026-12-15) board columns right from the first visit
             if (_kothGameRunning)
                 KothBotsSyncTo(player);   // the bots' crowns too
             //Send them the crowns if KOTH is enabled
@@ -7488,6 +7493,7 @@ namespace InfServer.Script.GameType_Eol
         public void playerLeave(InfServer.Game.Player player)
         {//Find out if KOTH is enabled
             SaveBountyToStat(player);
+            RefreshBoardStats(player);   // (2026-12-15) board columns up to date before the stats are saved
             // Spec ends the hunt so pots wipe; unspec can start a fresh hunt.
             OnBountyHuntPlayerSpec(player);
             if (_kothGameRunning)
@@ -7836,7 +7842,13 @@ namespace InfServer.Script.GameType_Eol
                     else
                         Logic_Assets.RunEvent(vehKiller, _arena._server._zoneConfig.EventInfo.killedEnemy);
 
+                    // (2026-12-15) a player's turret killing an enemy player: its points go on Player Points too
+                    int killPointsBefore = vehKiller.KillPoints;
                     Logic_Rewards.calculatePlayerKillRewards(victim, vehKiller, update);
+                    if (vehKiller._team != victim._team)
+                        AddPlayerKillPoints(vehKiller, vehKiller.KillPoints - killPointsBefore);
+                    RefreshBoardStats(vehKiller);
+                    RefreshBoardStats(victim);
                     return false;
                 }
             }
@@ -7901,6 +7913,8 @@ namespace InfServer.Script.GameType_Eol
             if (!teamKill)
                 killer.Kills++;
             victim.Deaths++;
+            RefreshBoardStats(killer);   // (2026-12-15) Player Kills / Deaths, totals (Script_Eol.BoardStats.cs)
+            RefreshBoardStats(victim);
 
             if (!teamKill)
                 UpdateKiller(killer);
@@ -8780,6 +8794,7 @@ namespace InfServer.Script.GameType_Eol
             MarkBountyDeath(victim);   // killed by a bot: bounty resets too
 
             victim.ZoneStat12++;
+            RefreshBoardStats(victim);   // (2026-12-15) Total Deaths
             if (bot != null)
             {
                 EolBotFieldAccess.IncrementKills(bot);
