@@ -13,8 +13,8 @@ namespace InfServer.Script.GameType_Eol
     /// to the team but it should still respect the limits, as in if they reprogram a full set of rets, then they cant build
     /// anymore") the Reprogramming Chip (item 1680) takes over an enemy turret for a while (the item's control time):
     ///   - only turrets (the list below) - never HQs, factories, terraformers, traders or other machines;
-    ///   - a taken turret counts on the new team like a built one, so the team's turret limits apply both ways: a team at
-    ///     its limit can't take over more, and taken turrets fill places the team could otherwise build in;
+    ///   - no limit on taking turrets over (owner, 2026-12-16b), but a taken turret counts on the new team like a built
+    ///     one when that team builds: a team with a full set (built or taken) can't build more;
     ///   - when the time is up the turret goes back to the team it was taken from (also bot teams, which the server
     ///     would otherwise leave ownerless).
     /// The .veh turrets need their take/steal ownership logic open ("" = anyone); before part 106 it was "1&!1" (nobody).
@@ -28,7 +28,7 @@ namespace InfServer.Script.GameType_Eol
         /// <summary>Turret taken over -> the team it came from (to give it back when the time is up).</summary>
         readonly Dictionary<Vehicle, Team> _reprogramHome = new Dictionary<Vehicle, Team>();
 
-        /// <summary>Null = the player may take this turret over now; else why not.</summary>
+        /// <summary>Null = the chip works on this; else why not (turrets only).</summary>
         string ReprogramBlockReason(Player player, Vehicle target)
         {
             if (target == null || target._type == null || !ReprogramTurretIds.Contains(target._type.Id))
@@ -36,28 +36,9 @@ namespace InfServer.Script.GameType_Eol
             VehInfo.Computer comp = target._type as VehInfo.Computer;
             if (comp == null || player._team == null)
                 return "The Reprogramming Chip only works on turrets.";
-            if (target._team == player._team)
-                return null;   // the server says "You already have control of this."
-
-            int totalAmount = 0, totalType = 0;
-            foreach (Vehicle v in _arena.Vehicles)
-            {
-                Computer c = v as Computer;
-                if (c == null || c.IsDead || c._team != player._team)
-                    continue;
-                if (ScriptArena.CountsTowardTeamCap(c))
-                    totalAmount++;
-                if (c._type.Name == comp.Name)
-                    totalType++;
-            }
-            ScriptArena sa = _arena as ScriptArena;
-            string teamWhy = sa != null ? sa.TeamBuildConflict(player._team, comp.Id) : null;
-            if (teamWhy != null)
-                return "Can't take it over: " + teamWhy + ".";
-            if (comp.FrequencyMaxActive != -1 && totalAmount >= comp.FrequencyMaxActive)
-                return "Can't take it over: your team already has the maximum number of turrets.";
-            if (comp.FrequencyMaxType != -1 && totalType >= comp.FrequencyMaxType)
-                return "Can't take it over: your team already has the maximum of this turret type.";
+            // (2026-12-16b, owner: "make it so you can do unlimited take overs ... but turrets if being built should respect
+            // the limits still") no team limit on taking turrets over; building still counts them (BuildLimitReason and the
+            // server's build check count every live turret on the team, taken ones included)
             return null;
         }
 
