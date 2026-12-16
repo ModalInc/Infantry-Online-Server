@@ -70,7 +70,10 @@ namespace InfServer.Script.GameType_Eol
                     continue;
                 present.Add(p);
                 bool flag = !p.IsSpectator && CarriesNoSummonFlag(p);
-                bool carrying = flag || (!p.IsSpectator && InNoSummonVehicle(p));
+                // (2026-12-16, owner: "in the koth arena ... not able to ... get summoned out from your team") team summons
+                // that pull everyone (no single target) skipped the warp-item check - the engine's own "*" ignore stops them
+                bool arena = !p.IsSpectator && !p.IsDead && p._state != null && InKothArena(p._state.positionX, p._state.positionY);
+                bool carrying = flag || arena || (!p.IsSpectator && InNoSummonVehicle(p));
                 if (carrying && !_noSummonAdded.Contains(p) && !p._summonIgnore.Contains("*"))
                 {
                     p._summonIgnore.Add("*");

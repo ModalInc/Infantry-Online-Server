@@ -383,6 +383,9 @@ namespace InfServer.Script.GameType_Eol
             VehInfo.Computer newComp = vehinfo as VehInfo.Computer;
             if (newComp == null)
                 return "that can't be built";
+            string arenaBuild = KothArenaBuildBlock(player, x, y);   // (2026-12-16) no turrets in the D1 Arena
+            if (arenaBuild != null)
+                return "the engineer can't build in the Battle Arena";
             int playerTotal = 0, totalAmount = 0, totalType = 0, densityAmount = 0, densityType = 0;
             foreach (Vehicle v in _arena.Vehicles)
             {

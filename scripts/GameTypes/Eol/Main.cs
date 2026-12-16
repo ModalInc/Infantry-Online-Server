@@ -7394,6 +7394,21 @@ namespace InfServer.Script.GameType_Eol
                 player.ZoneStat7 = persist;
         }
 
+        /// <summary>
+        /// (2026-12-16, owner) Going to spectator, disconnecting/quitting or changing arena LOSES the bounty (abusers kept it
+        /// safe that way). Wipes the saved copy and the live bounty; nothing is restored later.
+        /// </summary>
+        void ForfeitBounty(InfServer.Game.Player player)
+        {
+            if (player == null)
+                return;
+            int start = BountyStartValue();
+            if (player.ZoneStat7 != 0)
+                player.ZoneStat7 = 0;
+            if (player.Bounty > start)
+                player.Bounty = start;
+        }
+
         /// <summary>CFG Name6 / ZoneStat7 and live bounty cannot be negative — floor both at 0.</summary>
         void ClampBountyToZero(InfServer.Game.Player player)
         {
@@ -7492,7 +7507,7 @@ namespace InfServer.Script.GameType_Eol
         [Scripts.Event("Player.Leave")]
         public void playerLeave(InfServer.Game.Player player)
         {//Find out if KOTH is enabled
-            SaveBountyToStat(player);
+            ForfeitBounty(player);   // (2026-12-16) quit / disconnect loses the bounty
             RefreshBoardStats(player);   // (2026-12-15) board columns up to date before the stats are saved
             // Spec ends the hunt so pots wipe; unspec can start a fresh hunt.
             OnBountyHuntPlayerSpec(player);
@@ -8265,8 +8280,8 @@ namespace InfServer.Script.GameType_Eol
         [Scripts.Event("Player.JoinGame")]
         public bool playerJoinGame(InfServer.Game.Player player)
         {
-            // Still spectator here — stash live bounty before unspec sets Bounty = start.
-            SaveBountyToStat(player);
+            // (2026-12-16) spec loses the bounty - nothing saved to bring back on unspec
+            ForfeitBounty(player);
             ClampBountyToZero(player);
             EnsureKillStreak(player);
 
@@ -8308,7 +8323,7 @@ namespace InfServer.Script.GameType_Eol
         [Scripts.Event("Player.Enter")]
         public void playerEnterGame(InfServer.Game.Player player)
         {
-            SaveBountyToStat(player);
+            ForfeitBounty(player);   // (2026-12-16) a bounty saved from before leaving (or from before this rule) never comes back
         }
 
         /// <summary>Runs after engine sets Bounty = start on unspec — put the saved bounty back.</summary>
@@ -8328,7 +8343,7 @@ namespace InfServer.Script.GameType_Eol
         [Scripts.Event("Player.LeaveArena")]
         public void playerLeaveArena(InfServer.Game.Player player)
         {
-            SaveBountyToStat(player);
+            ForfeitBounty(player);   // (2026-12-16) changing arena loses the bounty
             if (_bountyHuntMarked == player)
                 AdvanceBountyHuntFromMark("target left arena", applyRemarkCooldown: true, Environment.TickCount);
             else
@@ -8338,7 +8353,7 @@ namespace InfServer.Script.GameType_Eol
         [Scripts.Event("Player.LeaveGame")]
         public bool playerLeaveGame(InfServer.Game.Player player)
         {
-            SaveBountyToStat(player);
+            ForfeitBounty(player);   // (2026-12-16) going to spectator loses the bounty
             // Going to spectator ends the hunt (fresh pots on next unspec if still eligible).
             OnBountyHuntPlayerSpec(player);
             // Going to spec in KOTH costs the crown (and its crown kills) - 2026-11-15: also clear the "Crown: N" timer,
@@ -8425,7 +8440,8 @@ namespace InfServer.Script.GameType_Eol
         public bool playerWarpItem(InfServer.Game.Player player, ItemInfo.WarpItem item, ushort targetPlayerID, short posX, short posY)
         {
             // (2026-12-09) the D1 Arena: no teleporting out of it, or onto someone in it (Script_Eol.KothArena.cs)
-            string arenaBlock = KothArenaWarpBlock(player, targetPlayerID);
+            string arenaBlock = KothArenaWarpBlock(player, targetPlayerID,
+                item != null && (item.warpMode == ItemInfo.WarpItem.WarpMode.SummonTeam || item.warpMode == ItemInfo.WarpItem.WarpMode.SummonAnyone));
             if (arenaBlock != null)
             {
                 player.sendMessage(-1, arenaBlock);
@@ -8493,6 +8509,12 @@ namespace InfServer.Script.GameType_Eol
         [Scripts.Event("Player.MakeVehicle")]
         public bool playerMakeVehicle(InfServer.Game.Player player, ItemInfo.VehicleMaker item, short posX, short posY)
         {
+            string arenaBuild = KothArenaBuildBlock(player, posX, posY);   // (2026-12-16) no turrets in the D1 Arena
+            if (arenaBuild != null)
+            {
+                player.sendMessage(-1, arenaBuild);
+                return false;
+            }
             if (KothArenaBlocksHq(item, posX, posY))
             {   // (2026-12-09) no HQ next to the D1 Arena - no HQ recall into it (Script_Eol.KothArena.cs)
                 player.sendMessage(-1, "You can't build an HQ this close to the Battle Arena.");
