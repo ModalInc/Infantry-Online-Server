@@ -1107,9 +1107,29 @@ namespace InfServer.Script.GameType_Eol
                 {
                     if (player != null)
                         player.sendMessage(-1, "You can't take over the " + r.Title + " - kill it.");
+                    ReprogramRefund(player, item);
                     return false;
                 }
+            // (2026-12-16) Reprogramming Chip: turrets only, inside the team's turret limits (Script_Eol.Reprogram.cs)
+            Vehicle target = _arena.Vehicles.FirstOrDefault(v => v != null && v._id == targetVehicle);
+            string why = player != null ? ReprogramBlockReason(player, target) : null;
+            if (why != null)
+            {
+                player.sendMessage(-1, why);
+                ReprogramRefund(player, item);
+                return false;
+            }
+            ReprogramTaken(target);
             return true;
+        }
+
+        /// <summary>The server takes the chip before asking the script: a refused takeover gives it back.</summary>
+        void ReprogramRefund(InfServer.Game.Player player, ItemInfo.ControlItem item)
+        {
+            if (player == null || item == null || item.useAmmoID == 0 || item.ammoUsedPerShot <= 0)
+                return;
+            player.inventoryModify(false, item.useAmmoID, item.ammoUsedPerShot);
+            player.syncState();
         }
 
         /// <summary>Mod *swarm: bring the swarm up now (or report where it is).</summary>

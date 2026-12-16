@@ -2109,6 +2109,7 @@ namespace InfServer.Script.GameType_Eol
             PollArtilleryShields();   // (2026-12-08) dress new Artillery Shields with their four cages
             PollBotRoadRescue(now);   // (2026-12-10) foot bots in a walled-off pocket / inside a wall: back on the road
             PollBoardStats(now);   // (2026-12-15) score chart columns, once a minute (Script_Eol.BoardStats.cs)
+            PollReprogram();   // (2026-12-16) reprogrammed turrets go back to their team when the time is up
 
             if (PollEmptyArena(now))
                 return true;
