@@ -167,6 +167,7 @@ namespace InfServer.Script.GameType_Eol
                 }
                 _strikeTargetSize.Remove(t);
                 _strikeNextSpawnTick.Remove(t);
+                _squadBotCap.Remove(t);   // (2026-12-16) the next players to make it get the full squad again
                 foreach (Bots.Bot b in new List<Bots.Bot>(_arena.ActiveBots))
                 {
                     if (b == null || b._team != t || b.bCondemned)
@@ -331,7 +332,19 @@ namespace InfServer.Script.GameType_Eol
             int cap = Math.Min(rosterSize, SquadMaxSize);
             if (humans > 0)
                 cap = Math.Min(cap, SquadMaxWithPlayers);   // (players on it: 5 in all)
-            return Math.Max(0, cap - humans);
+            return PrivateSquadBotCap(t, Math.Max(0, cap - humans));
+        }
+
+        /// <summary>(2026-12-16, owner: "if your in the private team you can type change squad none and it removes all. or ...
+        /// change squad oneclass to have 1, or 2, or 3, to the max of 5 in total including players") how many bots a player's
+        /// private team asked for ("change squad none" = 0, "change squad A, B" = 2); no entry = the full squad as before.
+        /// Cleared when the team empties. Public squads never get one.</summary>
+        readonly Dictionary<Team, int> _squadBotCap = new Dictionary<Team, int>();
+
+        int PrivateSquadBotCap(Team t, int room)
+        {
+            int c;
+            return t != null && _squadBotCap.TryGetValue(t, out c) && IsPlayerSquadTeam(t) ? Math.Min(room, Math.Max(0, c)) : room;
         }
 
         /// <summary>
@@ -377,7 +390,7 @@ namespace InfServer.Script.GameType_Eol
             int full = SquadTargetSize(team);
             if (humans > 0)
                 full = Math.Min(full, SquadMaxWithPlayers);   // (the joining player counts already)
-            int room = Math.Max(0, full - humans);
+            int room = PrivateSquadBotCap(team, Math.Max(0, full - humans));
             List<RoamingAttacker> members = EliteSquadMembers(team);
             int safety = 10;
             while (members.Count > room && safety-- > 0)

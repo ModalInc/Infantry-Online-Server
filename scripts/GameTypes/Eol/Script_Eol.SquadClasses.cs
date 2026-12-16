@@ -202,6 +202,37 @@ namespace InfServer.Script.GameType_Eol
             int slots = SquadPickSlots(team);
             RoamingAttacker lead = EliteSquadLeader(team);
             string leaderName = lead != null ? lead._alias : team._name;
+            // (2026-12-16, owner) a player's private team chooses how many bots: "change squad none" = no bots,
+            // "change squad A, B" = just those 2 (max 5 with the players), "change squad all" = the full squad again.
+            // (owner: "you have to be in dropship with everyone to do it") none / all need every player on the team in the
+            // dropship like a class pick; they don't start the 10-minute wait.
+            bool privateTeam = IsPlayerSquadTeam(team);
+            bool wantNone = rest == "none" || rest == "0" || rest == "no bots" || rest == "nobots";
+            bool wantAll = rest == "all" || rest == "full" || rest == "random";
+            if (!privateTeam && (wantNone || wantAll))
+            {   // (owner: "only of private teams you can do this. public always has the 5 total")
+                player.sendMessage(-1, "Squad: public squads always have 5. Make a private team (?team name:password) to choose your bots.");
+                return;
+            }
+            if (privateTeam && (wantNone || wantAll) && !AllSquadPlayersInDropship(team, player))
+                return;
+            if (privateTeam && wantNone && !AllSquadBotsInDropship(team, player))
+                return;
+            if (privateTeam && wantNone)
+            {
+                _squadBotCap[team] = 0;
+                _squadChosen.Remove(team); _squadSwapLeft.Remove(team); _strikeNextSpawnTick.Remove(team);
+                TrimSquadForHumans(team, 0);
+                TellTeam(team, "&" + player._alias + " sent the bots off - players only now. (change squad all = bots back)");
+                return;
+            }
+            if (privateTeam && wantAll)
+            {
+                _squadBotCap.Remove(team);
+                _squadChosen.Remove(team); _squadSwapLeft.Remove(team); _strikeNextSpawnTick.Remove(team);
+                TellTeam(team, "&" + player._alias + " called the full squad - bots drop in shortly. (change squad none = no bots)");
+                return;
+            }
             if (rest.Length == 0)
             {   // (bare "change squad" in the dropship: the squad comes to you there - pick the classes once they're in)
                 if (_eol != null && player._state != null && !player.IsDead && _eol.IsInPioneerDropshipSafeZone(player._state.positionX, player._state.positionY))
@@ -212,6 +243,8 @@ namespace InfServer.Script.GameType_Eol
                 }
                 SendSquadClassHelp(player, 0, String.Format("&Squad: in the dropship say \"change squad Class name, Class name\" (F11 names) - {0} place{1}, no class twice.",
                     slots, slots == 1 ? "" : "s"));
+                if (privateTeam)
+                    player.sendMessage(0, "&Private team: you get only the classes you name. change squad none = no bots, change squad all = full squad.");
                 return;
             }
             int next;
@@ -233,6 +266,8 @@ namespace InfServer.Script.GameType_Eol
                     string.Join(", ", outside.Count > 6 ? outside.GetRange(0, 6) : outside)));
                 return;
             }
+            if (privateTeam && !AllSquadBotsInDropship(team, player))
+                return;
             if (slots == 0)
             {
                 player.sendMessage(-1, "Squad: no bot places - the squad is all players.");
@@ -274,6 +309,8 @@ namespace InfServer.Script.GameType_Eol
             }
             _squadChosen[team] = picks;
             _squadChangeNext[team] = now + SquadChangeCooldownMs;
+            if (privateTeam)
+                _squadBotCap[team] = picks.Count;   // (2026-12-16) a private team gets just the classes it named
 
             // (2026-11-29) who stays: one bot of each picked class already here; then, for the places the pick leaves
             // free, the most needed of the rest (medic, commander, engineer first - SquadKeepRank), no class twice.
@@ -296,7 +333,7 @@ namespace InfServer.Script.GameType_Eol
                     others.Add(m);
             }
             others.Sort((a, b) => SquadKeepRank(b).CompareTo(SquadKeepRank(a)));
-            int spare = slots - picks.Count;
+            int spare = privateTeam ? 0 : slots - picks.Count;
             int sent = 0;
             foreach (RoamingAttacker m in others)
             {
@@ -320,9 +357,53 @@ namespace InfServer.Script.GameType_Eol
 
             List<string> shown = picks.ConvertAll(SquadClassDisplay);
             Helpers.Player_RouteChatRaw(team, leaderName,
-                String.Format("Copy - squad is {0}{1}", string.Join(", ", shown) + (picks.Count < slots ? " + the usual for the rest" : ""),
+                String.Format("Copy - squad is {0}{1}", string.Join(", ", shown) + (picks.Count < slots && !privateTeam ? " + the usual for the rest" : ""),
                     coming > 0 ? " - on their way" : ""), 0, Helpers.Chat_Type.Team);
             Log.write(TLog.Normal, "[Eol] {0} changed {1} to {2} ({3} sent off, {4} brought into the dropship).", player._alias, team._name, string.Join(", ", shown), sent, brought);
+        }
+
+        /// <summary>(2026-12-16) the player and every player on the squad are in the dropship (else tells the player who isn't).</summary>
+        bool AllSquadPlayersInDropship(Team team, InfServer.Game.Player player)
+        {
+            if (_eol == null || player._state == null || player.IsDead || !_eol.IsInPioneerDropshipSafeZone(player._state.positionX, player._state.positionY))
+            {
+                player.sendMessage(-1, "Squad: go to the dropship to change squad - everyone on the team has to be in there.");
+                return false;
+            }
+            List<string> outside = SquadPlayersOutsideDropship(team);
+            if (outside.Count > 0)
+            {
+                player.sendMessage(-1, String.Format("Squad: every player on the squad has to be in the dropship to change. Still out: {0}",
+                    string.Join(", ", outside.Count > 6 ? outside.GetRange(0, 6) : outside)));
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>(2026-12-16, owner: "make sure I am unable to take off bots if any bots are outside of the dropship") on a
+        /// private team, bots are only sent off once every live one is in the dropship - "change squad" there calls them in.</summary>
+        bool AllSquadBotsInDropship(Team team, InfServer.Game.Player player)
+        {
+            if (_eol == null)
+                return false;
+            int outside = 0;
+            foreach (RoamingAttacker b in EliteSquadMembers(team))
+                if (b != null && !b.IsDead && !b.bCondemned && b._state != null
+                    && !_eol.IsInPioneerDropshipSafeZone(b._state.positionX, b._state.positionY))
+                    outside++;
+            if (outside == 0)
+                return true;
+            player.sendMessage(-1, String.Format("Squad: {0} bot{1} still outside the dropship. Say \"change squad\" here to call them in first.",
+                outside, outside == 1 ? " is" : "s are"));
+            return false;
+        }
+
+        /// <summary>(2026-12-16) a line to every player on the team.</summary>
+        void TellTeam(Team team, string msg)
+        {
+            foreach (InfServer.Game.Player p in _arena.PlayersIngame)
+                if (p != null && p._team == team)
+                    p.sendMessage(0, msg);
         }
 
         /// <summary>The next picked class the squad doesn't have yet (0 = none picked / all in).</summary>

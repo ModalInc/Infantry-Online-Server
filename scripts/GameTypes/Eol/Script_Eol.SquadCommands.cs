@@ -689,6 +689,8 @@ namespace InfServer.Script.GameType_Eol
                 Helpers.Player_RouteChatRaw(t, name, "Engineer: repair (or r) = I fix the vehicle you're in, or the turret next to you (once every 5 s)", 0, Helpers.Chat_Type.Team);
                 if (IsStrikeTeam(t))   // (2026-11-17, owner) pick the squad's other classes
                     Helpers.Player_RouteChatRaw(t, name, "Want other classes? In the dropship say: change squad Jump Trooper, SciOps - we come to you (F11 names, once every 10 min)", 0, Helpers.Chat_Type.Team);
+                if (IsStrikeTeam(t))   // (2026-12-16, owner) private teams choose their bots (Script_Eol.SquadClasses.cs)
+                    Helpers.Player_RouteChatRaw(t, name, "If you are in a private team, say change squad none to remove all.", 0, Helpers.Chat_Type.Team);
                 // (2026-11-17, owner) the last line: how to see this again
                 Helpers.Player_RouteChatRaw(t, name, "Say help and we'll tell you again how we can support you. Bot taunts too much? ?mute bots", 0, Helpers.Chat_Type.Team);
             }
