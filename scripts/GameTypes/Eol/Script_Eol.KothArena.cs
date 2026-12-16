@@ -377,7 +377,7 @@ namespace InfServer.Script.GameType_Eol
         }
 
         /// <summary>A warp item: nobody teleports out of the arena, or onto someone in it. Null = allowed, else why not.</summary>
-        string KothArenaWarpBlock(InfServer.Game.Player player, ushort targetPlayerID)
+        string KothArenaWarpBlock(InfServer.Game.Player player, ushort targetPlayerID, bool summon = false)
         {
             if (!KothArenaEnabled || !KothArenaMapHasIt || player == null)
                 return null;
@@ -385,7 +385,19 @@ namespace InfServer.Script.GameType_Eol
                 return "No teleporting in the Battle Arena - fight to the death!";
             InfServer.Game.Player target = targetPlayerID != 0 ? _arena.getPlayerById(targetPlayerID) : null;
             if (target != null && target != player && target._state != null && InKothArena(target._state.positionX, target._state.positionY))
-                return "You can't teleport into the Battle Arena.";
+                return summon ? "You can't summon anyone out of the Battle Arena." : "You can't teleport into the Battle Arena.";
+            return null;
+        }
+
+        /// <summary>(2026-12-16, owner: "in the koth arena ... you are not able to build any turrets") nothing is built in the
+        /// arena: not by a player's kit, not by a squad engineer's "mg here" etc. Null = fine, else the reason.</summary>
+        string KothArenaBuildBlock(InfServer.Game.Player player, short x, short y)
+        {
+            if (!KothArenaEnabled || !KothArenaMapHasIt)
+                return null;
+            bool playerIn = player != null && player._state != null && InKothArena(player._state.positionX, player._state.positionY);
+            if (playerIn || InKothArena(x, y))
+                return "You can't build anything in the Battle Arena.";
             return null;
         }
 
