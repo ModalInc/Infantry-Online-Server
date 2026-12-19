@@ -39,13 +39,18 @@ namespace InfServer.Script.GameType_Eol
     /// </summary>
     public partial class Script_Eol
     {
-        /// <summary>Squads sent for 0 / 1 / 2 / 3 / 4 roamer flags held (2026-11-26, owner: one per flag; was 0,1,2,3,5).</summary>
-        /// (2026-12-05, owner: "more than 5 ... atleast 3 squads ... 7 flags then 4 ... 10 then 5") by roamer flags held 0-10
-        static readonly int[] RaidSquadsForFlags = { 0, 1, 2, 3, 3, 3, 3, 4, 4, 4, 5 };
+        /// <summary>(2026-12-20, owner: "5 flags is 6 teams ... this only happens if 5 flags are held") a team holding all 5 Eol
+        /// Roamers is attacked by this many squads, each with its HQ (Script_Eol.FlagAttackHq.cs); fewer flags = nobody comes
+        /// (was 1-5 squads by flags held). (2026-12-20, owner: "a HQ and 5 flags trigger the attack") and only with a live HQ.</summary>
+        const int RaidSquads = 6;
+        const int RaidFlagsNeeded = 5;
+        /// <summary>A flag changing hands for a moment (its carrier dies) doesn't end the attack: it goes on this long.</summary>
+        const int RaidKeepMs = 30000;
         /// <summary>(2026-12-05, owner: "dont worry about them capturing the flag just attack the base and the HQ and people
         /// there") false = the squads never take flags: they go for the HQ and the players at the base.</summary>
         const bool RaidStealsFlags = false;
-        const int RaidStageMinRaw = 1100, RaidStageMaxRaw = 1600, RaidStageAwayFromPlayersRaw = 900, RaidStageSeenRaw = 1400;
+        /// (2026-12-20, owner: "make it closer", then "bigger again") 55-80 tiles from the target (was 1100-1600 px, 900 from players; 640-960 tried)
+        const int RaidStageMinRaw = 880, RaidStageMaxRaw = 1280, RaidStageAwayFromPlayersRaw = 480, RaidStageSeenRaw = 1400;
         /// <summary>Where each sent squad comes out (its staging spot near the target).</summary>
         readonly Dictionary<Team, Helpers.ObjectState> _raidStage = new Dictionary<Team, Helpers.ObjectState>();
         const int RaidPollMs = 10000;
@@ -60,8 +65,13 @@ namespace InfServer.Script.GameType_Eol
             public Team Target;
             public Vehicle Hq;                 // null / dead once it's down
             public Helpers.ObjectState Base;   // where the base is (the HQ's spot)
-            public int Flags, HqLostAt;
+            public int Flags, HqLostAt, FullAt;
+            public bool Announced;             // (2026-12-20) the zone was told
+            public int TurretsAt;             // (2026-12-20) when Turrets was last filled
+            public readonly List<Vehicle> Turrets = new List<Vehicle>();   // the team's live turrets
             public readonly List<Team> Squads = new List<Team>();
+            public double Turn;                // (2026-12-20) the squads come from all round: one slice each, from this angle
+            public readonly Dictionary<Team, int> Slice = new Dictionary<Team, int>();
         }
 
         sealed class StolenFlag
@@ -136,43 +146,53 @@ namespace InfServer.Script.GameType_Eol
             HashSet<Team> raided = new HashSet<Team>();
             foreach (Team t in _arena.Teams)
             {
-                if (t == null || IsManagedEolBotFactionTeam(t) || t.ActivePlayerCount == 0)
+                // (2026-12-20) any team with players on it. This skipped every "bot faction" team - and the public squads and the
+                // private teams count as those since they get bots, so no team players can join was ever attacked
+                if (t == null || t.IsSpec || SquadHumans(t) == 0)
                     continue;
                 int k = RoamerFlagsHeld(t);
-                if (k <= 0)
-                    continue;
-                Vehicle hq = FindHqVehicleForTeam(t);
-                bool hqUp = hq != null && !hq.IsDead && hq._state != null;
-                Helpers.ObjectState flagsAt = RoamerFlagsCentre(t);
-                if (!hqUp && flagsAt == null)
-                    continue;
                 BaseRaid r;
                 _raids.TryGetValue(t, out r);
+                Vehicle hq = FindHqVehicleForTeam(t);
+                bool hqUp = hq != null && !hq.IsDead && hq._state != null;
+                if (r == null && (k < RaidFlagsNeeded || !hqUp))
+                    continue;   // it takes all the flags and an HQ to start one
+                if (k < RaidFlagsNeeded && now - r.FullAt >= RaidKeepMs)
+                    continue;
+                if (r != null && !hqUp)
+                {   // the HQ is down: they finish off the turrets, then it's over
+                    if (r.HqLostAt == 0)
+                        r.HqLostAt = NonZeroTick(now);
+                    if (now - r.HqLostAt >= RaidAfterHqMs || NearestRaidTurret(r, r.Base) == null)
+                        continue;
+                }
                 raided.Add(t);
                 if (r == null)
-                    _raids[t] = r = new BaseRaid { Target = t };
+                    _raids[t] = r = new BaseRaid { Target = t, Turn = (_rand ?? (_rand = new Random(Environment.TickCount))).NextDouble() * 2 * Math.PI };
                 if (hqUp) { r.Hq = hq; r.HqLostAt = 0; r.Base = new Helpers.ObjectState { positionX = hq._state.positionX, positionY = hq._state.positionY }; }
-                else { r.Hq = null; r.Base = flagsAt; }
+                else r.Hq = null;   // (Base stays where the HQ stood)
                 int before = r.Squads.Count, flagsBefore = r.Flags;
                 r.Flags = k;
-                // (2026-12-14, owner: 5 roamers instead of 10, same as 10 now) each roamer counts as RoamerFlagWeight flags
-                int want = RaidSquadsForFlags[Math.Min(k * RoamerFlagWeight, RaidSquadsForFlags.Length - 1)];
+                if (k >= RaidFlagsNeeded)
+                    r.FullAt = now;
+                const int want = RaidSquads;
 
                 // squads that can't go on (a player joined it, it's wiped out): released
                 for (int i = r.Squads.Count - 1; i >= 0; i--)
                 {
                     Team s = r.Squads[i];
-                    if (SquadHumans(s) > 0 || EliteSquadLeader(s) == null)
-                    { r.Squads.RemoveAt(i); _raidOf.Remove(s); _raidStage.Remove(s); }
+                    // (2026-12-20: one with its attack HQ up comes back there)
+                    if (SquadHumans(s) > 0 || (EliteSquadLeader(s) == null && !RaidHqAlive(s)))
+                    { r.Squads.RemoveAt(i); ReleaseRaidSquad(r, s); }
                 }
                 while (r.Squads.Count > want)
                 {
                     Team s = r.Squads[r.Squads.Count - 1];
-                    r.Squads.RemoveAt(r.Squads.Count - 1); _raidOf.Remove(s); _raidStage.Remove(s);
+                    r.Squads.RemoveAt(r.Squads.Count - 1); ReleaseRaidSquad(r, s);
                 }
                 if (r.Squads.Count < want)
-                {   // the nearest free squads
-                    foreach (Team s in RaidCandidateSquads().Where(s => !_raidOf.ContainsKey(s))
+                {   // the nearest free public squads (only those can have an HQ; too few out yet = the rest join on a later poll)
+                    foreach (Team s in RaidCandidateSquads().Where(s => !_raidOf.ContainsKey(s) && s != t && IsJoinableSquadTeam(s) && RoamerFlagsHeld(s) == 0)
                         .OrderBy(s => Helpers.distanceTo(EliteSquadLeader(s)._state, r.Base)).ToList())
                     {
                         if (r.Squads.Count >= want)
@@ -181,11 +201,15 @@ namespace InfServer.Script.GameType_Eol
                         StageRaidSquad(s, r);   // (2026-11-26: comes out close by, then walks in)
                     }
                 }
+                PlaceRaidHqs(r);
                 if (r.Squads.Count > before || (before == 0 && r.Squads.Count > 0))
                 {
                     string where = Helpers.posToLetterCoord(r.Base.positionX, r.Base.positionY);
-                    t.sendArenaMessage(string.Format("&Other squads are coming for your flags! ({0} squad{1}, {2} roamer flag{3} held, near {4})",
-                        r.Squads.Count, r.Squads.Count == 1 ? "" : "s", k, k == 1 ? "" : "s", where), _config.flag.periodicBong);
+                    if (!r.Announced)
+                    {   // (2026-12-20, owner: the whole zone hears it, "so others get hyped")
+                        r.Announced = true;
+                        AnnounceFlagAttack(t, where);
+                    }
                     Log.write(TLog.Normal, "[Eol] Base raid on {0} ({1} roamer flags): {2} squads ({3}).", t._name, k, r.Squads.Count,
                         string.Join(", ", r.Squads.Select(s => s._name)));
                 }
@@ -195,7 +219,7 @@ namespace InfServer.Script.GameType_Eol
             // raids that are over (HQ down, no roamer flags left, the team gone)
             foreach (Team t in _raids.Keys.Where(t => !raided.Contains(t)).ToList())
             {
-                foreach (Team s in _raids[t].Squads) { _raidOf.Remove(s); _raidStage.Remove(s); }
+                foreach (Team s in _raids[t].Squads) ReleaseRaidSquad(_raids[t], s);
                 _raids.Remove(t);
                 Log.write(TLog.Normal, "[Eol] Base raid on {0} over.", t._name);
             }
@@ -243,8 +267,12 @@ namespace InfServer.Script.GameType_Eol
                 return new Helpers.ObjectState { positionX = fs.posX, positionY = fs.posY };
             if (hqUp)
                 return new Helpers.ObjectState { positionX = r.Hq._state.positionX, positionY = r.Hq._state.positionY };
+            // (2026-12-20, owner: "they also have to kill the turrets and HQ") the HQ down (or none): its turrets, nearest first
+            Vehicle turret = NearestRaidTurret(r, b._state);
+            if (turret != null)
+                return new Helpers.ObjectState { positionX = turret._state.positionX, positionY = turret._state.positionY };
             if (!RaidStealsFlags)
-                return r.Base;   // (no HQ: the base - where the flags and the players are)
+                return r.Base;   // (nothing standing: the base - where the flags and the players are)
             // (2026-11-26) no base and nothing on the ground: after the players carrying them
             InfServer.Game.Player carrier = NearestRoamerCarrier(r.Target, b._state);
             if (carrier != null)
@@ -296,22 +324,7 @@ namespace InfServer.Script.GameType_Eol
         {
             if (s == null || r?.Base == null)
                 return;
-            Random rnd = _rand ?? (_rand = new Random(Environment.TickCount));
-            Helpers.ObjectState stage = null;
-            for (int tries = 0; tries < 48 && stage == null; tries++)
-            {
-                double a = rnd.NextDouble() * 2 * Math.PI;
-                int dist = RaidStageMinRaw + rnd.Next(RaidStageMaxRaw - RaidStageMinRaw);
-                int x = r.Base.positionX + (int)(Math.Cos(a) * dist), y = r.Base.positionY + (int)(Math.Sin(a) * dist);
-                if (x < 64 || y < 64 || x > short.MaxValue - 64 || y > short.MaxValue - 64)
-                    continue;
-                Helpers.ObjectState at = OpenSpotNear((short)x, (short)y, 160);
-                if (at == null || NearNewPlayerBuffer(at.positionX, at.positionY)
-                    || (_eol != null && (!_eol.IsInAnyActiveSector(at.positionX, at.positionY) || _eol.IsInPioneerDropshipSafeZone(at.positionX, at.positionY)))
-                    || PlayerNear(at.positionX, at.positionY, tries < 32 ? RaidStageAwayFromPlayersRaw : RaidStageAwayFromPlayersRaw / 2))
-                    continue;
-                stage = at;
-            }
+            Helpers.ObjectState stage = PickRaidStage(s, r, IsJoinableSquadTeam(s));
             if (stage == null)
             {
                 Log.write(TLog.Warning, "[Eol] Flag attack: no staging spot near {0} for {1} - it walks.", r.Target._name, s._name);
@@ -332,6 +345,31 @@ namespace InfServer.Script.GameType_Eol
             }
             Log.write(TLog.Normal, "[Eol] Flag attack: {0} staged at {1} ({2} bots moved) for {3}.", s._name,
                 Helpers.posToLetterCoord(stage.positionX, stage.positionY), moved, r.Target._name);
+        }
+
+        /// <summary>(2026-12-20) A landing spot for a squad: RaidStageMin-MaxRaw from the target, in the squad's own slice round it
+        /// (anywhere round it when nothing there fits), with room for an HQ when it gets one; null = none.</summary>
+        Helpers.ObjectState PickRaidStage(Team s, BaseRaid r, bool needHqRoom)
+        {
+            Random rnd = _rand ?? (_rand = new Random(Environment.TickCount));
+            double mid = RaidSliceAngle(r, s);
+            for (int tries = 0; tries < 72; tries++)
+            {
+                double a = tries < 48 ? mid + (rnd.NextDouble() - 0.5) * RaidSliceWidth * 0.8 : rnd.NextDouble() * 2 * Math.PI;
+                int dist = RaidStageMinRaw + rnd.Next(RaidStageMaxRaw - RaidStageMinRaw);
+                int x = r.Base.positionX + (int)(Math.Cos(a) * dist), y = r.Base.positionY + (int)(Math.Sin(a) * dist);
+                if (x < 64 || y < 64 || x > short.MaxValue - 64 || y > short.MaxValue - 64)
+                    continue;
+                Helpers.ObjectState at = OpenSpotNear((short)x, (short)y, 160);
+                if (at == null || NearNewPlayerBuffer(at.positionX, at.positionY)
+                    || (_eol != null && (!_eol.IsInAnyActiveSector(at.positionX, at.positionY) || _eol.IsInPioneerDropshipSafeZone(at.positionX, at.positionY)))
+                    || PlayerNear(at.positionX, at.positionY, tries < 40 ? RaidStageAwayFromPlayersRaw : RaidStageAwayFromPlayersRaw / 2))
+                    continue;
+                if (needHqRoom && RaidHqSpotNear(at) == null)
+                    continue;
+                return at;
+            }
+            return null;
         }
 
         /// <summary>Where a bot of a sent squad comes out of the dropship (its staging spot); null = not sent.</summary>
@@ -516,10 +554,16 @@ namespace InfServer.Script.GameType_Eol
             return new Helpers.ObjectState { positionX = hq.positionX, positionY = hq.positionY };
         }
 
+        /// <summary>(2026-12-20) off: the six squads sent are the attack - other squads aren't drawn there too (they would
+        /// fight each other outside the base).</summary>
+        static readonly bool RaidDrawsRoamers = false;
+
         /// <summary>The raided bases as extra points of interest for every roaming bot (twice per roamer flag held).</summary>
         List<KeyValuePair<short, short>> RaidPointsOfInterest()
         {
             List<KeyValuePair<short, short>> list = new List<KeyValuePair<short, short>>();
+            if (!RaidDrawsRoamers)
+                return list;
             foreach (BaseRaid r in _raids.Values)
                 if (r.Base != null)
                     for (int i = 0; i < r.Flags * 2; i++)

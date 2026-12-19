@@ -68,6 +68,36 @@ namespace InfServer.Script.GameType_Eol
 
         static int _idleKicks, _tickIdleLog;
 
+        int _raidRoadX, _raidRoadY, _raidRoadMoved, _raidRoadSeen, _raidRoadOff;
+
+        /// <summary>(2026-12-20, owner: "use the bot brain map ... so they know exactly where it is to the pixel") Attacking a
+        /// 5-flag base: straight from one point of the road map (EolRoads: rooms, doorways) to the next. Handed to the engine's
+        /// path finder, these short clear steps were re-planned over and over and the bots shuffled on the spot in corridors.
+        /// False = no road / stuck for 1.5 s: the path finder for the next 2 s.</summary>
+        bool WalkRaidRoad(Helpers.ObjectState goal, int now)
+        {
+            if (!EolRoads.Ready || SeatVehicle != null || _type == null || _type.Weight >= EolNav.VehicleMinWeight)
+                return false;
+            if (_raidRoadOff != 0 && now - _raidRoadOff < 2000)
+                return false;
+            int sx = _state.positionX, sy = _state.positionY;
+            if (now - _raidRoadSeen > 500 || Math.Abs(sx - _raidRoadX) + Math.Abs(sy - _raidRoadY) > 40)
+            { _raidRoadX = sx; _raidRoadY = sy; _raidRoadMoved = now; }
+            _raidRoadSeen = now;
+            if (now - _raidRoadMoved > 1500)
+            {
+                _raidRoadOff = now == 0 ? 1 : now;
+                EolRoads.Forget(this);
+                return false;
+            }
+            Helpers.ObjectState step = EolRoads.NextHop(this, goal, now) ?? goal;
+            if (!EolRoads.WalkClear(sx, sy, step.positionX, step.positionY))
+                return false;
+            Navigation?.Clear();
+            Script_Eol.SteerStraight(this, step.positionX, step.positionY);
+            return true;
+        }
+
         /// <summary>
         /// Fight anything in sight; otherwise the leader hunts across the map and the others move in a loose
         /// formation on the leader (spread out, not stacked).
@@ -244,7 +274,8 @@ namespace InfServer.Script.GameType_Eol
                 }
                 // (2026-11-18) helping but no shot yet (no line of sight): run at the fight until it can shoot
                 Helpers.ObjectState fight;
-                if (assist && _baseScript.TryGetCombatCallFightSpot(_team, this, now, out fight)
+                if (assist && !_baseScript.IsRaidingBot(this)   // (2026-12-20) on a flag attack: on to the HQ, not off to a far fight
+                    && _baseScript.TryGetCombatCallFightSpot(_team, this, now, out fight)
                     && (anchor == null || Helpers.distanceTo(fight, anchor) <= leash))
                 {
                     bool forceFight = now - _tickEliteNav > 1200;
@@ -432,10 +463,18 @@ namespace InfServer.Script.GameType_Eol
             // (2026-11-19, owner: "the roamer bots running around to start attacking that base to kill the HQ and to grab the
             // flags") raiding a player base: the leader marches on its HQ / the nearest roamer flag it holds, fights round it
             Helpers.ObjectState raidGoal = _baseScript.RaidGoalFor(this);
-            if (raidGoal != null && (leader == null || leader == this))
+            // (2026-12-20, owner: "make it so the bots can SEE the HQ through walls so they know the pathing, and as they go to it,
+            // they fight the 5 man team, and kill the turrets") every bot of an attacking squad knows where the HQ is and walks its
+            // way there (it was the leader only), all the way until it can really shoot it: 300 px through a wall counted as
+            // there, and the squads hung about outside the building. Players / bots of that team it sees come first (above),
+            // then the turrets.
+            if (raidGoal != null)
             {
-                if (Helpers.distanceTo(_state, raidGoal) > 300)
+                double raidDist = Helpers.distanceTo(_state, raidGoal);
+                if (raidDist > 300 || (raidDist > 80 && !BotCombat.CanDirectEngage(this, raidGoal)))
                 {
+                    if (WalkRaidRoad(raidGoal, now))
+                        return base.poll();
                     bool forceR = now - _tickEliteNav > 3000;
                     if (forceR) _tickEliteNav = now;
                     InfServer.Script.GameType_Eol.EolNav.Approach(this, raidGoal, EolHqPatrol.MakeLineClearPendingSeek(this, () => raidGoal), new BotNavigateOptions
@@ -443,7 +482,9 @@ namespace InfServer.Script.GameType_Eol
                         RequeueMinMs = 1500,
                         PathStartIndex = 0,
                         ForceRequeue = forceR,
-                        Priority = PathPriority.Combat,
+                        // (2026-12-20, owner: "have the pathing use our brain ai map") travel, not a chase: EolNav only takes the
+                        // roads (EolRoads, built from the map) when this isn't Combat, so the attackers never used them
+                        Priority = PathPriority.Idle,
                     });
                 }
                 else

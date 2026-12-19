@@ -5691,6 +5691,7 @@ namespace InfServer.Script.GameType_Eol
                 int flagsOwned = 0;
                 int flagsShown = 0;   // real flags held (the message); flagsOwned is weighted
                 int flagsPaying = 0;
+                int roamers = 0, roamerCash = 0, roamerExp = 0, roamerPointUnits = 0, roamerPoints = 0;   // (2026-12-20) for the 5-flag bonus
 
                 foreach (Arena.FlagState fs in _arena._flags.Values)
                 {
@@ -5726,6 +5727,16 @@ namespace InfServer.Script.GameType_Eol
                         pointUnits += weight * Math.Abs(flagSettings.PeriodicPointsReward) * playersIngame;
                     else
                         pointReward += weight * Math.Abs(flagSettings.PeriodicPointsReward);
+                    if (IsRoamerFlag(fs))
+                    {
+                        roamers++;
+                        roamerCash += weight * Math.Max(flagCash, minCash / EolFlagRewardGlobalMult);
+                        roamerExp += weight * Math.Max(flagExp, minExp / EolFlagRewardGlobalMult);
+                        if (flagSettings.PeriodicPointsReward < 0)
+                            roamerPointUnits += weight * Math.Abs(flagSettings.PeriodicPointsReward) * playersIngame;
+                        else
+                            roamerPoints += weight * Math.Abs(flagSettings.PeriodicPointsReward);
+                    }
                 }
 
                 cashReward += cashUnits / 1000;
@@ -5787,6 +5798,7 @@ namespace InfServer.Script.GameType_Eol
                     player.BonusPoints += scaledPoints;
                     player.syncState();
                 }
+                PayFiveFlagBonus(rewardees, roamers, roamerCash, roamerExp, roamerPoints + roamerPointUnits / 1000);   // (2026-12-20, owner) its own line
             }
 
             if (teamsPaid > 0)
@@ -7002,6 +7014,8 @@ namespace InfServer.Script.GameType_Eol
                 return true;   // (2026-12-09) *kotharena - Script_Eol.KothArena.cs
             if (TrySupplyDropCommand(player, cmd, payload))
                 return true;   // (2026-12-09) *supplydrop [here] - Script_Eol.SupplyDrop.cs
+            if (TryFlagTestCommand(player, cmd, payload))
+                return true;   // (2026-12-20) *flagtest [off] - Script_Eol.FlagAttackHq.cs
             if (TryGunDiagCommand(player, cmd))
                 return true;   // (2026-12-05) *gundiag - Script_Eol.GunDiag.cs
             if (TryTankModCommand(player, cmd, payload))

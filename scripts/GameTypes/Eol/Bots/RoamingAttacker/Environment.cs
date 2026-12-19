@@ -17,7 +17,8 @@ namespace InfServer.Script.GameType_Eol
         protected List<InfServer.Game.Player> enemiesInRange()
         {
             return _arena.getPlayersInRange(_state.positionX, _state.positionY, c_playerMaxRangeEnemies)
-                .FindAll((InfServer.Game.Player p) => p._team != _team && !p.IsDead && EolBotSenseUtil.BotCanSeePlayer(_state, p));
+                .FindAll((InfServer.Game.Player p) => p._team != _team && !p.IsDead && EolBotSenseUtil.BotCanSeePlayer(_state, p)
+                    && !(_baseScript != null && _baseScript.RaidIgnoresPlayer(this, p)));   // (2026-12-20: attacking the 5-flag team)
         }
 
         protected List<InfServer.Game.Player> friendliesInRange()
@@ -54,6 +55,8 @@ namespace InfServer.Script.GameType_Eol
             if (_baseScript != null && _baseScript.IsBountyHunterBotTeam(_team))
                 return _baseScript.IsBountyHunterEngageTarget(p)
                     && Helpers.isInRange(Script_Eol.EolBotSelfAggroRange, _state, p._state);
+            if (_baseScript != null && _baseScript.RaidIgnoresPlayer(this, p))
+                return false;   // (2026-12-20) attacking the 5-flag team: other players only when they shot it
             return BotHostileInEngageRange(p);
         }
 
