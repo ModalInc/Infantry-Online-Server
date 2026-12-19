@@ -90,7 +90,7 @@ namespace InfServer.Script.GameType_Eol
                 v.playerLeave(true);
                 p._lastVehicleEntry = now;
                 if (p._state != null)
-                    p.warp(p._state.positionX + _arena._rand.Next(-32, 33), p._state.positionY + _arena._rand.Next(-32, 33));
+                    PutOnFloor(p, p._state.positionX, p._state.positionY);   // (2026-12-20) like any other exit - Script_Eol.VehicleExitGround.cs
                 p.sendMessage(-1, "&Out of the gunner seat - there's no driver.");
             }
             if (_gunnerNoDriverSince.Count > 0)

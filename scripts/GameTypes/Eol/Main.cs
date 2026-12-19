@@ -8395,7 +8395,7 @@ namespace InfServer.Script.GameType_Eol
         [Scripts.Event("Player.LeaveVehicle")]
         public bool playerLeaveVehicle(InfServer.Game.Player player, Vehicle vehicle)
         {
-            return true;
+            return LeaveVehicleOntoFloor(player);   // (2026-12-17) never left standing on a wall - Script_Eol.VehicleExitGround.cs
         }
 
         /// <summary>
