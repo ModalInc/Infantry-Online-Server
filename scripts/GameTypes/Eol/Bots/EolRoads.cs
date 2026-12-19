@@ -542,7 +542,7 @@ namespace InfServer.Script.GameType_Eol
     /// </summary>
     internal static class EolNav
     {
-        const int VehicleMinWeight = 90000;
+        internal const int VehicleMinWeight = 90000;
         const int SpreadRadius = 56, SpreadPush = 48;
 
         /// <summary>(2026-12-10, owner: "see how the bots are all clunked together ... thats not good") spacing on every move,

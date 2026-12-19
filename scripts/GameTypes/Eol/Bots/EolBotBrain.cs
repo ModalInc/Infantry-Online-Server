@@ -656,7 +656,8 @@ namespace InfServer.Script.GameType_Eol
         static bool IsHostileTarget(Bot self, Script_Eol script, object who)
         {
             if (who is Player p)
-                return !p.IsDead && !p.IsSpectator && p._team != null && p._team != self._team;
+                return !p.IsDead && !p.IsSpectator && p._team != null && p._team != self._team
+                    && !(script != null && script.RaidIgnoresPlayer(self, p));   // (2026-12-20)
             if (who is Bot b)
                 return !b.IsDead && !b.bCondemned && script != null && script.ShouldEolBotTeamsFight(self._team, b._team);
             return false;
@@ -1798,6 +1799,7 @@ namespace InfServer.Script.GameType_Eol
         const int TurretSightRaw = 900;
         const int TurretNoDamageGiveUpMs = 3500;   // strafing a turret that never loses health: give up
         const int TurretGiveUpMs = 30000;          // and leave it alone this long
+        const int RaidTurretGiveUpMs = 8000;       // (2026-12-20) ... on a flag attack: try it again soon
         const int TurretLeaveRaw = 1000;           // backing off to at least this far from it
 
         /// <summary>
@@ -1805,13 +1807,15 @@ namespace InfServer.Script.GameType_Eol
         /// "ignored unless close" exception picked the same turret again at once), and the bot backs off out of its
         /// range (Mind.LeaveX/Y, used by CombatMove / roam while LeaveUntil runs).
         /// </summary>
-        static void GiveUpTurret(Bot self, Mind m, Computer turret, int now)
+        static void GiveUpTurret(Bot self, Mind m, Computer turret, int now, bool stay = false)
         {
-            m.IgnoreUntil[turret] = now + TurretGiveUpMs;
+            m.IgnoreUntil[turret] = now + (stay ? RaidTurretGiveUpMs : TurretGiveUpMs);
             m.Turret = null;
             m.TurretStrafeSince = 0;
             ResetProgress(m);
             self.Navigation?.Clear();
+            if (stay)
+                return;   // (2026-12-20) attacking the 5-flag team: on to the next thing there, no running off
             // a point away from the turret, out of its reach
             double dx = self._state.positionX - turret._state.positionX, dy = self._state.positionY - turret._state.positionY;
             double len = Math.Sqrt(dx * dx + dy * dy);
@@ -1855,6 +1859,8 @@ namespace InfServer.Script.GameType_Eol
                 if (c._team != null && script != null && script.IsEolBotTeam(c._team)
                     && !script.ShouldEolBotTeamsFight(self._team, c._team))
                     continue;   // allied bot turret
+                if (script != null && script.RaidLeavesAlone(self._team, c._team))
+                    continue;   // (2026-12-20) attacking the 5-flag team: only that team's turrets and HQ
                 if (!BotCombat.SightLineClear(self._arena, self._state.positionX, self._state.positionY, c._state.positionX, c._state.positionY))
                     continue;
                 double d = Helpers.distanceTo(self._state, c._state);
@@ -1880,6 +1886,7 @@ namespace InfServer.Script.GameType_Eol
                 // backing off from a turret it gave up on: keep going until out of its range
                 if (TryLeaveTurret(self, now))
                     return true;
+                bool raiding = script != null && script.IsRaidingBot(self);   // (2026-12-20)
                 Computer turret = m.Turret as Computer;
                 if (turret == null || turret.IsDead || now - m.TurretPickTick > 1500)
                 {
@@ -1891,7 +1898,7 @@ namespace InfServer.Script.GameType_Eol
                 {
                     // still being shot by a turret it gave up on: get out of its range again (not stand in its fire)
                     Computer hurt = self.LastHurtBy as Computer;
-                    if (hurt != null && !hurt.IsDead && now - self.LastHurtTick < 2000
+                    if (!raiding && hurt != null && !hurt.IsDead && now - self.LastHurtTick < 2000
                         && Helpers.distanceTo(self._state, hurt._state) < TurretLeaveRaw - 100)
                     {
                         GiveUpTurret(self, m, hurt, now);
@@ -1917,7 +1924,7 @@ namespace InfServer.Script.GameType_Eol
                     m.TurretStrafeSince = 0;
                     if (!MakingProgress(self, m, turret._state, now, 4000))
                     {
-                        GiveUpTurret(self, m, turret, now);
+                        GiveUpTurret(self, m, turret, now, raiding);
                         return false;
                     }
                     Helpers.ObjectState goal = new Helpers.ObjectState { positionX = turret._state.positionX, positionY = turret._state.positionY };
@@ -1944,7 +1951,7 @@ namespace InfServer.Script.GameType_Eol
                 }
                 else if (now - m.TurretStrafeSince > TurretNoDamageGiveUpMs)
                 {
-                    GiveUpTurret(self, m, turret, now);
+                    GiveUpTurret(self, m, turret, now, raiding);
                     return false;
                 }
 
@@ -2116,6 +2123,8 @@ namespace InfServer.Script.GameType_Eol
                     {
                         if (p == null || p.IsDead || p.IsSpectator || p._team == self._team || p._state == null)
                             continue;
+                        if (script != null && script.RaidIgnoresPlayer(self, p))
+                            continue;   // (2026-12-20)
                         if (arena.getTerrain(p._state.positionX, p._state.positionY).safety)
                             continue;
                         if (EolBotSenseUtil.PlayerHasActiveCloak(p))

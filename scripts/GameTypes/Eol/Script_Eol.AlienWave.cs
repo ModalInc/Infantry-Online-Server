@@ -145,6 +145,8 @@ namespace InfServer.Script.GameType_Eol
             // the two pirate raid squads are one raid - allies
             if (IsPirateRaidTeam(self) && IsPirateRaidTeam(other))
                 return false;
+            if (RaidLeavesAlone(self, other) || RaidLeavesAlone(other, self))
+                return false;   // (2026-12-20) a squad attacking the 5-flag team fights only that team (Script_Eol.FlagAttackHq.cs)
             if (EolBotFreeForAll)
                 return true;
             if (IsAlienBotTeam(self) && IsAlienBotTeam(other))
