@@ -257,7 +257,7 @@ namespace InfServer.Script.GameType_Eol
                 return base.poll();
             }
 
-            // (2026-12-20, owner: "2/5 members carry 1 dynamites each that take out the walls") an enemy wall closing the way: the
+            // (2026-12-20, owner: "only make 1 person in the squad carry 1 dynamite") an enemy wall closing the way: the
             // carriers run up to it with their stick, fight or no fight (Script_Eol.WallDynamite.cs)
             if (_baseScript.WallDynamiteMove(this, _target != null && !_target.IsDead ? _target._state : null, now))
                 return base.poll();
