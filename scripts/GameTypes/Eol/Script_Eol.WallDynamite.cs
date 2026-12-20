@@ -12,11 +12,11 @@ namespace InfServer.Script.GameType_Eol
 {
     /// <summary>
     /// (2026-12-20, owner: "if someone builds a wall tier1/2/3 and the bots get stuck, then they pile up and drop helmets. ...
-    /// make it so if bots see a wall then 2/5 members carry 1 dynamites each that take out the walls") two bots of every roaming
-    /// squad carry one Dynamite Bundle each. When an enemy team's built wall closes the squad's way, they run up, set it against
-    /// the wall and get clear.
+    /// make it so if bots see a wall then 2/5 members carry 1 dynamites each that take out the walls"; then, the same day: "please
+    /// only make 1 person in the squad carry 1 dynamite") one bot of every roaming squad carries one Dynamite Bundle. When an enemy
+    /// team's built wall closes the squad's way, it runs up, sets it against the wall and gets clear.
     ///   - (owner: "do not change the damage") the stick is the zone's own item: its own fuse, blast and damage through the wall's
-    ///     armour, so a wall takes several. They pick the most damaged wall of the ones in the way, so the sticks add up.
+    ///     armour, so a wall takes several. It picks the most damaged wall of the ones in the way, so the sticks add up.
     ///   - (owner: "they will keep trying when they die and come back") one stick a life: a new one only after dying.
     ///   - (owner: "the ones with the dynamite also dynamite the HQ") a carrier that can walk up to an enemy HQ sets its stick there;
     ///     a wall that closes the way comes first.
@@ -25,7 +25,7 @@ namespace InfServer.Script.GameType_Eol
     {
         static readonly HashSet<int> DynamiteWalls = new HashSet<int> { 407, 801, 436 };   // Wall - Tier1 / Tier2 / Tier3
         const int ItmDynamiteBundle = 1436;
-        const int SquadDynamiteCarriers = 2;
+        const int SquadDynamiteCarriers = 1;
         const int WallSightRaw = 480;          // a wall this close, on its way, counts as seen
         const int WallCarrierReachRaw = 1600;  // a carrier this close to the wall is sent
         const int WallRoundRaw = 400;          // a way round no longer than this much extra: no dynamite, they walk round
@@ -95,7 +95,7 @@ namespace InfServer.Script.GameType_Eol
                 }
         }
 
-        /// <summary>The squad's two carriers: its Chief Engineer first, then fighters; the leader and the medic last.</summary>
+        /// <summary>The squad's carrier: its Chief Engineer first, then a fighter; the leader or the medic last.</summary>
         List<RoamingAttacker> DynamiteCarriersOf(Team t)
         {
             List<RoamingAttacker> list;
