@@ -569,8 +569,23 @@ namespace InfServer.Script.GameType_Eol
             return new Helpers.ObjectState { positionX = (short)nx, positionY = (short)ny, positionZ = dest.positionZ, velocityX = dest.velocityX, velocityY = dest.velocityY };
         }
 
+        sealed class Going { public short X, Y; public int Tick; }
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Bot, Going> Goals = new System.Runtime.CompilerServices.ConditionalWeakTable<Bot, Going>();
+
+        /// <summary>(2026-12-20) Where this bot was last walking to, in the last 2 s; null = nowhere (Script_Eol.WallDynamite.cs).</summary>
+        public static Helpers.ObjectState GoalOf(Bot self, int now)
+        {
+            Going g;
+            return self != null && Goals.TryGetValue(self, out g) && now - g.Tick < 2000 ? new Helpers.ObjectState { positionX = g.X, positionY = g.Y } : null;
+        }
+
         public static void Approach(Bot self, Helpers.ObjectState dest, Func<InfantryVehicle, Vector3> fallback, BotNavigateOptions options = null)
         {
+            if (self != null && dest != null)
+            {
+                Going g = Goals.GetOrCreateValue(self);
+                g.X = dest.positionX; g.Y = dest.positionY; g.Tick = Environment.TickCount;
+            }
             try { dest = Spread(self, dest); } catch { }
             try
             {

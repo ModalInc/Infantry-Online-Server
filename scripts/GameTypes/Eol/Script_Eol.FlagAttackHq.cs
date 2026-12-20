@@ -26,9 +26,9 @@ namespace InfServer.Script.GameType_Eol
         /// <summary>The HQ each attacking squad got (a destroyed one stays in here until the attack is over: no second one).</summary>
         readonly Dictionary<Team, Vehicle> _raidHq = new Dictionary<Team, Vehicle>();
 
-        /// <summary>The landing spots go round the target in six slices, filled in this order so few squads are spread out too.</summary>
-        static readonly int[] RaidSliceOrder = { 0, 2, 4, 1, 3, 5 };
-        const double RaidSliceWidth = Math.PI / 3;
+        /// <summary>(2026-12-20, owner: "4 squads, spread out evenly") a quarter turn apart round the target, opposite sides first.</summary>
+        static readonly int[] RaidSliceOrder = { 0, 2, 1, 3 };
+        const double RaidSliceWidth = Math.PI / 2;
 
         /// <summary><paramref name="self"/> is attacking a flag team and <paramref name="other"/> isn't that team.</summary>
         public bool RaidLeavesAlone(Team self, Team other)

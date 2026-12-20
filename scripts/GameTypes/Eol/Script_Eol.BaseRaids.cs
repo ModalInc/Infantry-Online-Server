@@ -41,8 +41,9 @@ namespace InfServer.Script.GameType_Eol
     {
         /// <summary>(2026-12-20, owner: "5 flags is 6 teams ... this only happens if 5 flags are held") a team holding all 5 Eol
         /// Roamers is attacked by this many squads, each with its HQ (Script_Eol.FlagAttackHq.cs); fewer flags = nobody comes
-        /// (was 1-5 squads by flags held). (2026-12-20, owner: "a HQ and 5 flags trigger the attack") and only with a live HQ.</summary>
-        const int RaidSquads = 6;
+        /// (was 1-5 squads by flags held). (2026-12-20, owner: "a HQ and 5 flags trigger the attack") and only with a live HQ.
+        /// (2026-12-20, owner: "4 squads, spread out evenly. so not 6")</summary>
+        const int RaidSquads = 4;
         const int RaidFlagsNeeded = 5;
         /// <summary>A flag changing hands for a moment (its carrier dies) doesn't end the attack: it goes on this long.</summary>
         const int RaidKeepMs = 30000;
@@ -347,15 +348,17 @@ namespace InfServer.Script.GameType_Eol
                 Helpers.posToLetterCoord(stage.positionX, stage.positionY), moved, r.Target._name);
         }
 
-        /// <summary>(2026-12-20) A landing spot for a squad: RaidStageMin-MaxRaw from the target, in the squad's own slice round it
-        /// (anywhere round it when nothing there fits), with room for an HQ when it gets one; null = none.</summary>
+        /// <summary>(2026-12-20) A landing spot for a squad: RaidStageMin-MaxRaw from the target, in the squad's own direction
+        /// (nothing there fits: the spot round it farthest from the other squads' sides), with room for an HQ when it gets one; null = none.</summary>
         Helpers.ObjectState PickRaidStage(Team s, BaseRaid r, bool needHqRoom)
         {
             Random rnd = _rand ?? (_rand = new Random(Environment.TickCount));
-            double mid = RaidSliceAngle(r, s);
-            for (int tries = 0; tries < 72; tries++)
+            double mid = RaidSliceAngle(r, s), bestApart = -1;
+            Helpers.ObjectState best = null;
+            for (int tries = 0; tries < 96; tries++)
             {
-                double a = tries < 48 ? mid + (rnd.NextDouble() - 0.5) * RaidSliceWidth * 0.8 : rnd.NextDouble() * 2 * Math.PI;
+                // (15 degrees either way first, then 35, then all round)
+                double a = tries < 48 ? mid + (rnd.NextDouble() - 0.5) * RaidSliceWidth * (tries < 24 ? 0.33 : 0.78) : rnd.NextDouble() * 2 * Math.PI;
                 int dist = RaidStageMinRaw + rnd.Next(RaidStageMaxRaw - RaidStageMinRaw);
                 int x = r.Base.positionX + (int)(Math.Cos(a) * dist), y = r.Base.positionY + (int)(Math.Sin(a) * dist);
                 if (x < 64 || y < 64 || x > short.MaxValue - 64 || y > short.MaxValue - 64)
@@ -367,9 +370,20 @@ namespace InfServer.Script.GameType_Eol
                     continue;
                 if (needHqRoom && RaidHqSpotNear(at) == null)
                     continue;
-                return at;
+                if (tries < 48)
+                    return at;
+                double side = Math.Atan2(at.positionY - r.Base.positionY, at.positionX - r.Base.positionX), apart = Math.PI;
+                foreach (Team other in r.Squads)
+                {
+                    Helpers.ObjectState st;
+                    if (other == s || !_raidStage.TryGetValue(other, out st) || st == null)
+                        continue;
+                    double d = Math.Abs(Math.Atan2(st.positionY - r.Base.positionY, st.positionX - r.Base.positionX) - side);
+                    apart = Math.Min(apart, Math.Min(d, 2 * Math.PI - d));
+                }
+                if (apart > bestApart) { bestApart = apart; best = at; }
             }
-            return null;
+            return best;
         }
 
         /// <summary>Where a bot of a sent squad comes out of the dropship (its staging spot); null = not sent.</summary>
@@ -554,7 +568,7 @@ namespace InfServer.Script.GameType_Eol
             return new Helpers.ObjectState { positionX = hq.positionX, positionY = hq.positionY };
         }
 
-        /// <summary>(2026-12-20) off: the six squads sent are the attack - other squads aren't drawn there too (they would
+        /// <summary>(2026-12-20) off: the squads sent are the attack - other squads aren't drawn there too (they would
         /// fight each other outside the base).</summary>
         static readonly bool RaidDrawsRoamers = false;
 

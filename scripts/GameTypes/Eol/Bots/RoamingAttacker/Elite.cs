@@ -257,6 +257,11 @@ namespace InfServer.Script.GameType_Eol
                 return base.poll();
             }
 
+            // (2026-12-20, owner: "2/5 members carry 1 dynamites each that take out the walls") an enemy wall closing the way: the
+            // carriers run up to it with their stick, fight or no fight (Script_Eol.WallDynamite.cs)
+            if (_baseScript.WallDynamiteMove(this, _target != null && !_target.IsDead ? _target._state : null, now))
+                return base.poll();
+
             // (2026-11-18, owner: "one bot ran in to fight and then bots just watched their team member get gunned down -
             // make sure they all engage if one is engaging") a team mate's combat call pulls the whole squad in
             bool assist = !farBehind && _baseScript.TryAcceptCombatCallAssist(_team, this, now);

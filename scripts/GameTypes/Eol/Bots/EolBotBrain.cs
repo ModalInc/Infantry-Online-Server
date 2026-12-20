@@ -1524,6 +1524,7 @@ namespace InfServer.Script.GameType_Eol
         public static void PollRocketImpacts()
         {
             int now = Environment.TickCount;
+            PollGrenadeBlasts(now);
             List<Rocket> land = null;
             lock (Rockets)
             {
@@ -1550,6 +1551,60 @@ namespace InfServer.Script.GameType_Eol
                 t.applyExplosionDamage(true, null, r.X, r.Y, r.Proj);
                 if (t is Computer turretHit)
                     turretHit._sendUpdate = true;
+            }
+        }
+
+        /// <summary>(2026-12-20, owner: "when bots throw grenades it does damage to turrets / walls because currently it does not") a
+        /// bot's hand grenade in the air. No player's game counts its damage on built objects, so the server does where it lands.</summary>
+        class GrenadeBlast { public Arena Arena; public Team Team; public ItemInfo.Projectile Proj; public short X, Y; public int Due; }
+        static readonly List<GrenadeBlast> Grenades = new List<GrenadeBlast>();
+
+        static void NoteGrenadeThrown(Bot shooter, ItemInfo.Projectile grenade, Helpers.ObjectState at, double dist)
+        {
+            // (velocity is in px per 10 s)
+            int flightMs = grenade.muzzleVelocity > 0 ? (int)Math.Max(200, Math.Min(3000, dist * 10000 / grenade.muzzleVelocity)) : 1000;
+            int x = at.positionX + (int)((long)at.velocityX * flightMs / 10000), y = at.positionY + (int)((long)at.velocityY * flightMs / 10000);
+            lock (Grenades)
+                Grenades.Add(new GrenadeBlast { Arena = shooter._arena, Team = shooter._team, Proj = grenade,
+                    X = (short)Math.Max(0, Math.Min(short.MaxValue, x)), Y = (short)Math.Max(0, Math.Min(short.MaxValue, y)), Due = Environment.TickCount + flightMs });
+        }
+
+        static void PollGrenadeBlasts(int now)
+        {
+            List<GrenadeBlast> land = null;
+            lock (Grenades)
+                for (int i = Grenades.Count - 1; i >= 0; i--)
+                    if (now - Grenades[i].Due >= 0)
+                    {
+                        (land ??= new List<GrenadeBlast>()).Add(Grenades[i]);
+                        Grenades.RemoveAt(i);
+                    }
+            if (land != null)
+                foreach (GrenadeBlast g in land)
+                    BlastBuiltObjects(g.Arena, g.Team, g.Proj, g.X, g.Y);
+        }
+
+        /// <summary>Whose built objects a bot team's blasts leave alone (allied bots; an attack squad: all but the flag team's). Set by the script.</summary>
+        public static Func<Team, Team, bool> BlastSpares;
+
+        /// <summary>A bot's blast on every enemy wall, turret and HQ it reaches: the item's own damage, through their armour.
+        /// <paramref name="aimedAt"/>: a team whose objects it hurts whatever BlastSpares says (the wall the dynamite is for).</summary>
+        public static void BlastBuiltObjects(Arena arena, Team from, ItemInfo.Projectile blast, short x, short y, Team aimedAt = null)
+        {
+            if (arena == null || blast == null)
+                return;
+            foreach (Vehicle v in arena.getVehiclesInRange(x, y, Helpers.getMaxBlastRadius(blast) + 100))
+            {
+                Computer c = v as Computer;
+                if (c == null || c.IsDead || c.bCondemned || c._type == null || c._type.Destroyable == 0 || c._team?._name == null || c._team.IsSpec || c._team == from   // (neutral objects: a team without a name)
+                    || (c._team != aimedAt && BlastSpares != null && BlastSpares(from, c._team)))
+                    continue;
+                short before = c._state.health;
+                c.applyExplosionDamage(false, null, x, y, blast);
+                if (c._state.health == before || c.IsDead || c.bCondemned)
+                    continue;
+                c._sendUpdate = true;
+                Helpers.Update_RouteComputerHealth(c);
             }
         }
 
@@ -1596,6 +1651,14 @@ namespace InfServer.Script.GameType_Eol
                     if (crew != null) { hitVeh = hull; hitTeam = crew; }
                     break;
                 }
+            }
+            // (2026-12-20) a hand grenade: its blast on the turrets, walls and HQ round where it lands (also when it's thrown at a
+            // player or a bot beside them)
+            if (ReferenceEquals(gun, Get(shooter).Grenade))
+            {
+                NoteGrenadeThrown(shooter, gun.Projectile, targetState, Helpers.distanceTo(shooter._state, targetState));
+                if (hitVeh is Computer)
+                    return;
             }
             if (hitVeh == null || hitVeh == shooter || hitVeh.IsDead || hitTeam == shooter._team)
                 return;
