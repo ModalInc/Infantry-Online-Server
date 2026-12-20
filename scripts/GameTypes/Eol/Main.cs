@@ -776,6 +776,7 @@ namespace InfServer.Script.GameType_Eol
             ApplyEolRouteBands(EolRouteFull, EolRouteMid, EolRouteFar);
             // (2026-12-10, owner) the bots' road network, built from whatever map is loaded (a new compile is picked up on restart)
             EolRoads.BuildAsync(_arena._server._assets.Level);
+            ShieldsAreNoObstacle();   // (2026-12-20) bots walk under Artillery Shields (Script_Eol.ArtilleryShield.cs)
             // (2026-11-30) local diagnostics only: a file explosion_diag.on next to the server logs every SBD1500 (1518) and
             // Disruptor (1434) blast per vehicle it reaches ("[blast]" in the server log). Never present live.
             if (System.IO.File.Exists("explosion_diag.on"))
@@ -2106,6 +2107,7 @@ namespace InfServer.Script.GameType_Eol
             // + class_limits.json on the host) is never used in Eol: no class caps on unspec or F11.
             if (_arena.ClassesModule != null)
                 _arena.ClassesModule = null;
+            SafeRun("wall dynamite", () => PollWallDynamite(now));   // (2026-12-20) squads' dynamite at built walls - Script_Eol.WallDynamite.cs
             PollArtilleryShields();   // (2026-12-08) dress new Artillery Shields with their four cages
             PollBotRoadRescue(now);   // (2026-12-10) foot bots in a walled-off pocket / inside a wall: back on the road
             PollBoardStats(now);   // (2026-12-15) score chart columns, once a minute (Script_Eol.BoardStats.cs)
@@ -2117,6 +2119,9 @@ namespace InfServer.Script.GameType_Eol
             PruneExpiredCombatCalls(now);
             // (2026-12-05) the alien swarm and the pirate raiders hit turrets and vehicles for real (EolBotBrain.OnBotShotFired)
             if (EolBotBrain.HitsMachinesHard == null) EolBotBrain.HitsMachinesHard = b => b != null && IsSwarmTeam(b._team);
+            // (2026-12-20) bots' grenades and dynamite leave allied bots' turrets and walls alone (EolBotBrain.BlastBuiltObjects)
+            if (EolBotBrain.BlastSpares == null)
+                EolBotBrain.BlastSpares = (from, other) => RaidLeavesAlone(from, other) || (IsEolBotTeam(from) && IsEolBotTeam(other) && !ShouldEolBotTeamsFight(from, other));
             if (now - _tickBotBrainPoll >= 250) { _tickBotBrainPoll = now; EolBotBrain.PollAll(now, _arena); }  // local: retreat/heal
             if (_playAreaFn == null)
                 _playAreaFn = (px, py) => InPlayArea(px, py, 150);

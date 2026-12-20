@@ -123,6 +123,20 @@ namespace InfServer.Script.GameType_Eol
                     c.destroy(false);
         }
 
+        /// <summary>(2026-12-20, owner: "the bots still get stuck underneath the art shield ... so they can walk through it with
+        /// ease") players walk under it (its body is 90-160 up), but the bots' movement takes every built object for solid ground to
+        /// sky: four circles of 55 px and the core. On the server only, the shield has no body now (under 4 = not solid for bots); the
+        /// players' games, the roof and its health are as before.</summary>
+        void ShieldsAreNoObstacle()
+        {
+            foreach (int id in new[] { VehArtilleryShield, VehArtilleryShieldCage })
+            {
+                VehInfo shield = _arena._server._assets.getVehicleByID(id);
+                if (shield != null)
+                    shield.PhysicalRadius = 1;
+            }
+        }
+
         /// <summary>Every poll: dress new shields, and clear the cages of any shield that's gone.</summary>
         void PollArtilleryShields()
         {
